@@ -181,6 +181,18 @@ input_text:
     name: "PM KI für Fotoerkennung (ai_task-Entität)"
     icon: mdi:robot-outline
     max: 100
+  pm_partdb_url:
+    name: "PM Part-DB-URL (Lager für gedruckte Teile, leer = aus)"
+    icon: mdi:database-outline
+    max: 255
+  pm_lager_kunde:
+    name: "PM Lager Kunde (Verkauf)"
+    icon: mdi:account-outline
+    max: 100
+  pm_lager_undo:
+    name: "PM Lager letzte Druckbuchung (intern)"
+    icon: mdi:undo-variant
+    max: 255
   pm_meldung_handys:
     name: "PM Meldung Druckende: Handys (Companion-App notify-Entitäten, Komma-getrennt)"
     icon: mdi:cellphone-message
@@ -550,6 +562,31 @@ input_number:
     step: 0.5
     unit_of_measurement: "%"
     mode: box
+  # Lager für gedruckte Teile
+  pm_lager_menge:
+    name: "PM Lager Menge"
+    icon: mdi:counter
+    min: 1
+    max: 10000
+    step: 1
+    unit_of_measurement: "Stk"
+    mode: box
+  pm_lager_erloes:
+    name: "PM Lager Erlös gesamt (Verkauf)"
+    icon: mdi:cash-multiple
+    min: 0
+    max: 100000
+    step: 0.01
+    unit_of_measurement: "EUR"
+    mode: box
+  pm_lager_vk:
+    name: "PM Lager Verkaufspreis je Stück (Umbuchen)"
+    icon: mdi:tag-outline
+    min: 0
+    max: 10000
+    step: 0.01
+    unit_of_measurement: "EUR"
+    mode: box
   # Wareneingang
   pm_we_anzahl:
     name: "PM WE Anzahl"
@@ -617,6 +654,10 @@ input_select:
   pm_auftrag_auswahl:
     name: "PM Auftrag Auswahl"
     icon: mdi:clipboard-list-outline
+    options: ["– bitte wählen –"]
+  pm_lager_teil:
+    name: "PM Lager Teil"
+    icon: mdi:package-variant
     options: ["– bitte wählen –"]
   pm_we_vorlage:
     name: "PM WE Vorlage"
@@ -1158,6 +1199,8 @@ command_line:
             if a.get("status") != "geplant":
                 continue
             fid, need = a.get("filament_id"), float(a.get("gewicht_g_gesamt") or 0)
+            soll = max(int(a.get("anzahl") or 1), 1)
+            need = need * max(soll - int(a.get("drucke_fertig") or 0), 0) / soll
             bedarf_auftraege[fid] = bedarf_auftraege.get(fid, 0) + need
             da = frei.get(fid, 0)
             if da >= need:
@@ -1208,6 +1251,32 @@ command_line:
         - filamente
         - gcodes
         - auftraege
+
+  # Lager für gedruckte Teile (Part-DB): Verkaufslager + Selbstkostenlager, siehe www/system/pm_lager.py
+  - sensor:
+      name: "PM Druckteile Lager"
+      unique_id: pm_druckteile_lager
+      icon: mdi:package-variant-closed
+      scan_interval: 900
+      command_timeout: 120
+      command: >-
+        python3 -I /config/www/system/pm_lager.py bestand {{ {'url': states('input_text.pm_partdb_url')} | to_json | base64_encode }}
+      value_template: "{{ value_json.anzahl | default(0) if value_json.status == 'ok' else value_json.status | default('fehler') }}"
+      json_attributes:
+        - status
+        - meldung
+        - teile
+        - namen
+        - stueck_verkauf
+        - stueck_selbstkosten
+        - wert_sk
+        - wert_vk
+        - verkauft_stueck
+        - umsatz
+        - gewinn
+        - umsatz_jahr
+        - gewinn_jahr
+        - letzte
 
 ###############################################################################
 # 4. BEFEHLE (schreibende Aktionen)
@@ -1295,6 +1364,10 @@ shell_command:
   pm_ofd: |-
     python3 -I /config/www/system/pm_ofd.py /config/print_manager {{ modus }} "{{ daten }}"
 
+  # Lager für gedruckte Teile in Part-DB (Modi siehe Kopf von www/system/pm_lager.py)
+  pm_lager: |-
+    python3 -I /config/www/system/pm_lager.py "{{ modus }}" "{{ daten }}"
+
   # Aufträge speichern / Status setzen / löschen
   pm_auftrag: |-
     python3 -c '
@@ -1336,7 +1409,7 @@ shell_command:
     import os, shutil, urllib.request as u
     Z = "/config/packages/3d_print_manager.yaml"
     RAW = "https://raw.githubusercontent.com/3dsiedler/ha-3d-print-manager/main/"
-    SKRIPTE = ["pm_einbuchen.py", "pm_ofd.py"]
+    SKRIPTE = ["pm_einbuchen.py", "pm_ofd.py", "pm_lager.py"]
     def holen(pfad):
         return u.urlopen(RAW + pfad, timeout=30).read()
     try:
@@ -1563,7 +1636,7 @@ script:
   pm_auftrag_status:
     alias: "PM Auftrag Status setzen"
     icon: mdi:clipboard-check-outline
-    description: "Setzt den ausgewählten Auftrag auf erledigt oder löscht ihn."
+    description: "Setzt den ausgewählten Auftrag auf erledigt (bucht die Teile ins Lager) oder löscht ihn."
     mode: single
     fields:
       status:
@@ -1580,16 +1653,135 @@ script:
           - condition: state
             entity_id: input_select.pm_auftrag_auswahl
             state: "– bitte wählen –"
-      - action: shell_command.pm_auftrag
-        data:
-          aktion: "{{ status }}"
-          wert: "{{ states('input_select.pm_auftrag_auswahl').split(' | ')[0] }}"
+      - if: "{{ status == 'erledigt' }}"
+        then:
+          # erledigt: Teile ins Lager buchen (Part-DB) und Status setzen
+          - action: script.pm_lager_aktion
+            data:
+              modus: auftrag_erledigt
+              daten:
+                id: "{{ states('input_select.pm_auftrag_auswahl').split(' | ')[0] }}"
+              melden: true
+        else:
+          - action: shell_command.pm_auftrag
+            data:
+              aktion: "{{ status }}"
+              wert: "{{ states('input_select.pm_auftrag_auswahl').split(' | ')[0] }}"
       - action: homeassistant.update_entity
         target:
           entity_id: sensor.pm_druckwarteschlange
       - action: homeassistant.update_entity
         target:
           entity_id: sensor.pm_kalkulationsdaten
+
+  pm_lager_aktion:
+    alias: "PM Lager Aktion (Part-DB)"
+    icon: mdi:package-variant-closed
+    description: >-
+      Bucht im Lager für gedruckte Teile (Part-DB, Verkaufslager / Selbstkostenlager) und gibt das Ergebnis zurück.
+      Modi: auftrag_erledigt, druck_fertig, rueckgaengig, umbuchen, verkauft, einbuchen, storno.
+    mode: queued
+    max: 20
+    fields:
+      modus:
+        name: Modus
+        required: true
+        example: druck_fertig
+        selector:
+          text: {}
+      daten:
+        name: Daten
+        selector:
+          object: {}
+      melden:
+        name: Ergebnis melden
+        description: "Ergebnis auch bei Erfolg als Benachrichtigung zeigen (Fehler werden immer gemeldet)"
+        selector:
+          boolean: {}
+    sequence:
+      - action: shell_command.pm_lager
+        data:
+          modus: "{{ modus }}"
+          daten: "{{ dict(daten | default({}, true), url=states('input_text.pm_partdb_url')) | to_json | base64_encode }}"
+        response_variable: res
+        continue_on_error: true
+      - variables:
+          erg: >-
+            {%- set out = (res.stdout | default('') | trim) if res is defined and res is mapping else '' -%}
+            {%- if out.startswith('{') -%}{{ out | from_json }}
+            {%- else -%}{{ {'ok': false, 'meldung': 'Keine Antwort vom Lager-Skript ' ~ ((res.stderr | default('')) if res is defined and res is mapping else '')[:150]} }}
+            {%- endif -%}
+      - action: logbook.log
+        data:
+          name: "3D-Druck Lager"
+          entity_id: sensor.pm_druckteile_lager
+          message: "{{ ('✅ ' if erg.ok else '❌ ') ~ erg.meldung | default('') }}"
+      - if: "{{ not erg.ok or melden | default(false) }}"
+        then:
+          - action: persistent_notification.create
+            data:
+              notification_id: pm_lager
+              title: "{{ 'Lager für gedruckte Teile' if erg.ok else 'Lager für gedruckte Teile – Fehler' }}"
+              message: "{{ erg.meldung | default('') }}"
+      - action: homeassistant.update_entity
+        target:
+          entity_id: sensor.pm_druckwarteschlange
+        continue_on_error: true
+      - action: homeassistant.update_entity
+        target:
+          entity_id: [sensor.pm_druckteile_lager, sensor.pm_kalkulationsdaten]
+        continue_on_error: true
+      - stop: "fertig"
+        response_variable: erg
+
+  pm_lager_verkauft:
+    alias: "PM Lager Verkauft"
+    icon: mdi:cash-register
+    description: "Bucht die gewählte Menge als verkauft aus (erst Verkaufslager, dann Selbstkostenlager) und speichert den echten Erlös."
+    mode: single
+    sequence:
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: input_select.pm_lager_teil
+            state: "– bitte wählen –"
+      - action: script.pm_lager_aktion
+        data:
+          modus: verkauft
+          daten:
+            name: "{{ states('input_select.pm_lager_teil') }}"
+            menge: "{{ states('input_number.pm_lager_menge') | float(1) }}"
+            erloes: "{{ states('input_number.pm_lager_erloes') | float(0) }}"
+            kunde: "{{ states('input_text.pm_lager_kunde') }}"
+          melden: true
+        response_variable: erg
+      - if: "{{ erg.ok | default(false) }}"
+        then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.pm_lager_kunde
+            data:
+              value: ""
+
+  pm_lager_umbuchen:
+    alias: "PM Lager In Verkauf umbuchen"
+    icon: mdi:swap-horizontal
+    description: "Verschiebt die gewählte Menge vom Selbstkostenlager ins Verkaufslager, mit dem eingegebenen Verkaufspreis je Stück."
+    mode: single
+    sequence:
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: input_select.pm_lager_teil
+            state: "– bitte wählen –"
+      - action: script.pm_lager_aktion
+        data:
+          modus: umbuchen
+          daten:
+            name: "{{ states('input_select.pm_lager_teil') }}"
+            menge: "{{ states('input_number.pm_lager_menge') | float(1) }}"
+            vk: "{{ states('input_number.pm_lager_vk') | float(0) }}"
+          melden: true
 
   pm_kalk_zuruecksetzen:
     alias: "PM Kalkulation zurücksetzen"
@@ -1674,6 +1866,9 @@ script:
                         Neue Paketdatei geladen ({{ erg }}), Konfiguration wird neu geladen.
                         Änderungen an Sensoren mit command_line oder rest werden erst nach einem Neustart von Home Assistant wirksam.
                   - action: homeassistant.reload_all
+                    continue_on_error: true
+                  # Zweiter Abruf: holt Hilfsskripte, die erst die neue Paketdatei kennt
+                  - action: shell_command.pm_update_holen
                     continue_on_error: true
           - conditions: "{{ erg == 'AKTUELL' }}"
             sequence:
@@ -2152,6 +2347,29 @@ automation:
           name: "3D-Druck"
           entity_id: input_select.pm_ergebnis_letzter_druck
           message: "{{ 'OK' if trigger.id == 'ok' else 'Fehldruck' }}: {{ datei }} – {{ kosten }} € ({{ energie }} kWh, {{ gramm }} g)"
+      # Lager für gedruckte Teile: OK-Druck einem Auftrag zählen oder frei ins Selbstkostenlager buchen
+      - if: "{{ trigger.id == 'ok' }}"
+        then:
+          - action: script.pm_lager_aktion
+            data:
+              modus: druck_fertig
+              daten:
+                datei: "{{ datei }}"
+                kosten: "{{ kosten }}"
+                zeit: "{{ now().timestamp() | int }}"
+            response_variable: lg
+            continue_on_error: true
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.pm_lager_undo
+            data:
+              value: "{{ (lg.undo | default('')) if lg is defined and lg is mapping else '' }}"
+        else:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.pm_lager_undo
+            data:
+              value: ""
 
   - id: pm_druckkosten_filament
     alias: "PM Druckkosten – Filament aufsummieren"
@@ -2260,6 +2478,18 @@ automation:
               - action: counter.increment
                 target:
                   entity_id: counter.pm_anzahl_fehldrucke
+              # Lager: Buchung des Drucks zurücknehmen (freies Teil ausbuchen bzw. Auftragszähler zurück)
+              - action: script.pm_lager_aktion
+                data:
+                  modus: rueckgaengig
+                  daten:
+                    undo: "{{ states('input_text.pm_lager_undo') }}"
+                continue_on_error: true
+              - action: input_text.set_value
+                target:
+                  entity_id: input_text.pm_lager_undo
+                data:
+                  value: ""
           - conditions:
               - condition: trigger
                 id: zu_ok
@@ -2280,6 +2510,21 @@ automation:
               - action: counter.increment
                 target:
                   entity_id: counter.pm_anzahl_ok_drucke
+              # Lager: Druck jetzt doch zählen bzw. einbuchen
+              - action: script.pm_lager_aktion
+                data:
+                  modus: druck_fertig
+                  daten:
+                    datei: "{{ states('sensor.pm_dateiname') }}"
+                    kosten: "{{ kosten }}"
+                    zeit: "{{ now().timestamp() | int }}"
+                response_variable: lg
+                continue_on_error: true
+              - action: input_text.set_value
+                target:
+                  entity_id: input_text.pm_lager_undo
+                data:
+                  value: "{{ (lg.undo | default('')) if lg is defined and lg is mapping else '' }}"
 
   - id: pm_energie_lernen
     alias: "PM Energie pro Druckstunde lernen"
@@ -2376,6 +2621,52 @@ automation:
             {%- for a in (state_attr('sensor.pm_kalkulationsdaten','auftraege') or []) if a.status == 'geplant' -%}
             {%- set ns.o = ns.o + [a.id ~ ' | ' ~ ('intern' if a.intern else (a.kunde or '?')) ~ ' – ' ~ (a.bezeichnung or a.datei or 'Auftrag')] -%}
             {%- endfor -%}{{ ns.o }}
+
+  - id: pm_lager_auswahl
+    alias: "PM Lager – Teileauswahl aktualisieren"
+    description: "Füllt die Auswahl im Reiter Teilelager mit den Teilen aus Verkaufs- und Selbstkostenlager."
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: sensor.pm_druckteile_lager
+        attribute: namen
+      - trigger: homeassistant
+        event: start
+    actions:
+      - action: input_select.set_options
+        target:
+          entity_id: input_select.pm_lager_teil
+        data:
+          options: "{{ ['– bitte wählen –'] + (state_attr('sensor.pm_druckteile_lager', 'namen') or []) }}"
+
+  - id: pm_lager_vorschlag
+    alias: "PM Lager – Preisvorschlag für Verkauf und Umbuchen"
+    description: "Schlägt beim Wählen von Teil oder Menge den Verkaufspreis je Stück und den Erlös vor (VK aus dem Lager, sonst Selbstkosten + Aufschlag)."
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: [input_select.pm_lager_teil, input_number.pm_lager_menge]
+    actions:
+      - variables:
+          t: >-
+            {{ (state_attr('sensor.pm_druckteile_lager', 'teile') or [])
+               | selectattr('name', 'eq', states('input_select.pm_lager_teil')) | list | first | default({}) }}
+      - condition: template
+        value_template: "{{ t.name is defined }}"
+      - variables:
+          vk: >-
+            {{ t.vk if t.vk | float(0) > 0 else
+               ((t.sk | float(0) or t.sk_verkauf | float(0)) * (1 + states('input_number.pm_gewinnaufschlag') | float(0) / 100)) | round(2) }}
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.pm_lager_vk
+        data:
+          value: "{{ vk }}"
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.pm_lager_erloes
+        data:
+          value: "{{ (vk * states('input_number.pm_lager_menge') | float(1)) | round(2) }}"
 
   - id: pm_kalk_gcode_uebernehmen
     alias: "PM Kalkulation – Werte aus G-Code übernehmen"
