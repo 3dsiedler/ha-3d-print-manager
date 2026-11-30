@@ -4,6 +4,9 @@ Alle wichtigen Änderungen an diesem Projekt. Format nach [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Behoben
+- **Neuer Druck ohne Bild und nicht in der Kalkulation:** Warteschlange und G-Code-Liste wurden nur alle 5 Minuten abgerufen. Ein frisch hochgeladener und gleich gestarteter Druck fehlte deshalb bis zu 5 Minuten lang (kein Vorschaubild, nicht im G-Code-Dropdown). Neue Automation `pm_warteschlange_sofort` aktualisiert beides beim Druckstart und beim Dateiwechsel sofort.
+
 ### Neu
 - **Teile je Druck:** Neues Feld `input_number.pm_kalk_teile_pro_druck` für mehrere gleiche Teile auf einer Druckplatte. Gewicht und Druckzeit gelten weiter für den ganzen Druck. Die Kalkulation zeigt Stückzahl, Selbstkosten und Preis je Stück. Gespeicherte Aufträge enthalten `teile_pro_druck`, `stueck_gesamt`, `kosten.selbstkosten_stueck` und `kosten.preis_stueck`.
 
