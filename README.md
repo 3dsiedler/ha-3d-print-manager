@@ -46,6 +46,7 @@ Druckverwaltung, Filamentlager und Auftragskalkulation für **Klipper-Drucker mi
 - Kostenaufteilung: Material (inkl. Stützen & Brim), Strom (lernender Erfahrungswert kWh/Druckstunde), Maschine, Ausschuss-Puffer, Rüsten, Nacharbeit, Konstruktion, Verpackung & Versand, Aufschlag – kundenbezogen oder intern
 - Vertriebsweg Direktverkauf oder Marktplatz: Bei Marktplatz wird die Gebühr (Standard 14 %) auf den Verkaufspreis aufgeschlagen, damit der Netto-Erlös bleibt
 - Kennzahlen Druckkosten je Gramm und je Druckstunde
+- Mehrere gleiche Teile je Druck: Preis und Selbstkosten je Stück
 - Lagerprüfung: Bestand − laufende/anstehende Drucke − geplante Aufträge
 - Geplante Aufträge mit Status, Bestellliste mit Mindestbestand und günstigstem Lieferanten-Vorschlag
 
