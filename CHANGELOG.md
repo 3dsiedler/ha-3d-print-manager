@@ -4,6 +4,15 @@ Alle wichtigen Änderungen an diesem Projekt. Format nach [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Neu
+- **Teilelager für gedruckte Teile (Part-DB, optional):** Neuer Reiter *Teilelager*. Fertige Teile werden automatisch in Part-DB eingebucht, getrennt nach *Verkaufslager* (Kunden-/Marktplatz-Aufträge, mit kalkuliertem Verkaufspreis) und *Selbstkostenlager* (interne Aufträge und Drucke ohne Auftrag, mit Selbstkosten). Fehldrucke werden nicht gebucht, ein nachträglich als Fehldruck markierter Druck wird zurückgebucht. Knöpfe „Verkauft“ (mit tatsächlichem Erlös, Gewinn wird protokolliert) und „In Verkauf umbuchen“. Neues Skript `www/system/pm_lager.py`, Protokoll in `/config/print_manager/lager_buchungen.json`.
+- **Aufträge zählen fertige Drucke:** Ein OK-Druck mit der G-Code-Datei eines geplanten Auftrags wird dort gezählt („2/3 gedruckt“). Nach dem letzten Druck wird der Auftrag automatisch erledigt. Die Lagerprüfung rechnet nur noch die offenen Drucke als Filamentbedarf.
+- Neue Helfer: `input_text.pm_partdb_url`, `pm_lager_kunde`, `pm_lager_undo`, `input_number.pm_lager_menge`, `pm_lager_erloes`, `pm_lager_vk`, `input_select.pm_lager_teil`; neuer Sensor `sensor.pm_druckteile_lager`; Skripte `pm_lager_aktion`, `pm_lager_verkauft`, `pm_lager_umbuchen`.
+
+### Geändert
+- „Erledigt“ bei einem Auftrag bucht die Teile ins Teilelager (ohne Part-DB-URL wie bisher nur Status setzen).
+- Update per Knopf holt neue Hilfsskripte jetzt im selben Lauf (zweiter Abruf nach dem Neuladen).
+
 ### Behoben
 - **Neuer Druck ohne Bild und nicht in der Kalkulation:** Warteschlange und G-Code-Liste wurden nur alle 5 Minuten abgerufen. Ein frisch hochgeladener und gleich gestarteter Druck fehlte deshalb bis zu 5 Minuten lang (kein Vorschaubild, nicht im G-Code-Dropdown). Neue Automation `pm_warteschlange_sofort` aktualisiert beides beim Druckstart und beim Dateiwechsel sofort.
 
