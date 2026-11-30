@@ -568,7 +568,7 @@ views:
               {%- else %}
               {%- for a in gp %}
               **{{ '🏠 Intern' if a.intern else '👤 ' ~ (a.kunde or '?') }} – {{ a.bezeichnung or a.datei or 'Auftrag' }}** <small>({{ a.erstellt | timestamp_custom('%d.%m.%Y') }})</small><br>
-              {{ a.filament }} · {{ a.anzahl }}×{{ (' à ' ~ a.teile_pro_druck ~ ' = ' ~ a.stueck_gesamt ~ ' Stück') if a.teile_pro_druck | default(1) > 1 else '' }} · {{ a.gewicht_g_gesamt }} g · {{ a.druckzeit_h_gesamt }} h<br>
+              {{ a.filament }} · {{ a.anzahl }}×{{ (' à ' ~ a.teile_pro_druck ~ ' = ' ~ a.stueck_gesamt ~ ' Stück') if a.teile_pro_druck | default(1) > 1 else '' }} · {{ a.gewicht_g_gesamt }} g · {{ a.druckzeit_h_gesamt }} h{{ (' · ✅ ' ~ a.drucke_fertig ~ '/' ~ a.anzahl ~ ' gedruckt') if a.drucke_fertig | default(0) > 0 }}<br>
               {{ a.lager | default('…') }}<br>
               <small>Material {{ '%.2f' | format(a.kosten.material) }} · Strom {{ '%.2f' | format(a.kosten.strom) }} · Maschine {{ '%.2f' | format(a.kosten.maschine) }} · Rüsten {{ '%.2f' | format(a.kosten.ruesten) }} · Lohn {{ '%.2f' | format(a.kosten.lohn) }} · Konstruktion {{ '%.2f' | format(a.kosten.konstruktion) }}{% if a.kosten.ausschuss | default(0) %} · Ausschuss {{ '%.2f' | format(a.kosten.ausschuss) }}{% endif %}{% if a.kosten.verpackung | default(0) %} · Verpackung {{ '%.2f' | format(a.kosten.verpackung) }}{% endif %} → Selbstkosten {{ '%.2f' | format(a.kosten.selbstkosten) }} €</small><br>
               💶 **{{ '%.2f' | format(a.kosten.preis) }} €**{{ (' · ' ~ '%.2f' | format(a.kosten.preis_stueck) ~ ' € je Stück') if a.stueck_gesamt | default(1) > 1 else '' }}{{ ' (intern, ohne Aufschlag)' if a.intern }}{{ (' (Marktplatz, inkl. ' ~ '%.2f' | format(a.kosten.gebuehr) ~ ' € Gebühr)') if a.kosten.gebuehr | default(0) }}
@@ -919,6 +919,126 @@ views:
               {% endfor %}
 
   # ===========================================================================
+  - title: Teilelager
+    path: teilelager
+    icon: mdi:package-variant-closed
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Gedruckte Teile am Lager
+            icon: mdi:package-variant-closed
+          - type: markdown
+            content: |-
+              {%- set s = states('sensor.pm_druckteile_lager') -%}
+              {%- set a = states.sensor.pm_druckteile_lager.attributes if states.sensor.pm_druckteile_lager else {} -%}
+              {%- macro eur(x) -%}{{ ('%.2f' | format(x | float(0))) | replace('.', ',') }} €{%- endmacro -%}
+              {%- macro stk(x) -%}{{ ('%g' | format(x | float(0))) | replace('.', ',') }}{%- endmacro -%}
+              {%- if s == 'aus' %}
+              <ha-alert alert-type="info">Das Lager für gedruckte Teile ist aus. Unter *Einstellungen → Verbindungen* die Part-DB-URL eintragen und den Token in <code>/config/.secrets/partdb</code> ablegen.</ha-alert>
+              {%- elif s in ['unknown', 'unavailable', 'fehler'] %}
+              <ha-alert alert-type="warning">Part-DB: {{ a.meldung | default('noch keine Daten') }}</ha-alert>
+              {%- else %}
+              | | Stück | Wert |
+              |---|--:|--:|
+              | 🏪 **Verkaufslager** | {{ stk(a.stueck_verkauf) }} | {{ eur(a.wert_vk) }} VK |
+              | 🏠 **Selbstkostenlager** | {{ stk(a.stueck_selbstkosten) }} | |
+              | **Lagerwert zu Selbstkosten** | | {{ eur(a.wert_sk) }} |
+
+              💶 **Verkauft:** {{ stk(a.verkauft_stueck) }} Stk · Umsatz {{ eur(a.umsatz) }} · Gewinn {{ eur(a.gewinn) }}<br>
+              <small>davon {{ now().year }}: Umsatz {{ eur(a.umsatz_jahr) }} · Gewinn {{ eur(a.gewinn_jahr) }}</small>
+
+              {% if a.teile %}
+              | Teil | 🏪 Verkauf | VK/Stk | 🏠 Selbstk. | SK/Stk |
+              |---|--:|--:|--:|--:|
+              {%- for t in a.teile %}
+              | {{ t.name }} | {{ stk(t.verkauf) if t.verkauf else '–' }} | {{ eur(t.vk) if t.verkauf else '' }} | {{ stk(t.selbstkosten) if t.selbstkosten else '–' }} | {{ eur(t.sk if t.selbstkosten else t.sk_verkauf) }} |
+              {%- endfor %}
+              {% else %}
+              _Noch keine gedruckten Teile am Lager. Fertige Aufträge und Drucke werden automatisch eingebucht._
+              {% endif %}
+              {%- endif %}
+          - type: heading
+            heading: Letzte Buchungen
+            icon: mdi:history
+          - type: markdown
+            content: |-
+              {%- set l = state_attr('sensor.pm_druckteile_lager', 'letzte') or [] -%}
+              {%- set art = {'ein': '➕ ein', 'storno': '↩️ Storno', 'umbuchen': '🔀 umgebucht', 'verkauf': '💶 verkauft'} -%}
+              {%- if not l %}_Noch keine Buchungen._
+              {%- else %}
+              | Zeit | Buchung | Teil | Stk | € |
+              |---|---|---|--:|--:|
+              {%- for e in l %}
+              | {{ e.zeit }} | {{ art[e.art] | default(e.art) }}{{ ' (storniert)' if e.storniert }} | {{ e.name }}{{ (' → ' ~ e.lager) if e.lager and e.art == 'ein' }} | {{ ('%g' | format(e.menge | float(0))) | replace('.', ',') }} | {{ (('%.2f' | format(e.betrag | float(0))) | replace('.', ',')) if e.betrag else '' }} |
+              {%- endfor %}
+              {%- endif %}
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Verkauft buchen
+            icon: mdi:cash-register
+          - type: tile
+            entity: input_select.pm_lager_teil
+            name: Teil
+            features:
+              - type: select-options
+            features_position: bottom
+            grid_options:
+              columns: 12
+              rows: 2
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: input_number.pm_lager_menge
+                name: Menge
+              - entity: input_number.pm_lager_erloes
+                name: Erlös gesamt (tatsächlich erhalten)
+              - entity: input_text.pm_lager_kunde
+                name: Kunde (optional)
+          - type: button
+            name: Verkauft
+            icon: mdi:cash-register
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.pm_lager_verkauft
+              confirmation:
+                text: Gewählte Menge als verkauft ausbuchen?
+            grid_options:
+              columns: 12
+              rows: 1
+          - type: markdown
+            content: >-
+              <small>Bucht zuerst aus dem Verkaufslager, den Rest aus dem Selbstkostenlager.
+              Der Erlös wird mit den Selbstkosten verrechnet (Gewinn oben).</small>
+          - type: heading
+            heading: In Verkauf umbuchen
+            icon: mdi:swap-horizontal
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: input_number.pm_lager_vk
+                name: Verkaufspreis je Stück
+          - type: button
+            name: Vom Selbstkostenlager ins Verkaufslager
+            icon: mdi:swap-horizontal
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.pm_lager_umbuchen
+            grid_options:
+              columns: 12
+              rows: 1
+          - type: markdown
+            content: >-
+              <small>Teil und Menge von oben. Der Preisvorschlag kommt aus dem Lager
+              oder aus Selbstkosten + Gewinnaufschlag und kann überschrieben werden.</small>
+
+  # ===========================================================================
   - title: Einstellungen
     path: einstellungen
     icon: mdi:cog-outline
@@ -939,6 +1059,8 @@ views:
                 name: Spoolman-API (Spoolman …:7912/api/v1 · FilaMan …:8083/spoolman/api/v1)
               - entity: input_text.pm_ki_entity
                 name: KI für Fotoerkennung (z. B. ai_task.openai_ai_task)
+              - entity: input_text.pm_partdb_url
+                name: Part-DB-URL für das Teilelager (z. B. http://192.168.1.60, leer = aus)
           - type: markdown
             content: |-
               {%- set q = states('sensor.pm_druckwarteschlange') -%}
@@ -950,6 +1072,8 @@ views:
               {% if spule in ['unknown','unavailable'] %}⏳ Aktive Spule: noch unbekannt{% else %}✅ Aktive Spule laut Moonraker: #{{ spule }}{% endif %}
               {% if states(ki) in ['unknown','unavailable'] or not ki.startswith('ai_task.') %}⚠️ KI-Entität „{{ ki }}“ nicht gefunden – Fotoerkennung nicht verfügbar{% else %}✅ KI für Fotoerkennung: {{ state_attr(ki, 'friendly_name') or ki }}{% endif %}
               {% if states('sensor.pm_druckstatus') in ['unknown','unavailable'] %}❌ Druckeranbindung: sensor.pm_druckstatus liefert keine Daten – Abschnitt 1 im Package prüfen{% else %}✅ Druckeranbindung: Status „{{ states('sensor.pm_druckstatus') }}“{% endif %}
+              {% set tl = states('sensor.pm_druckteile_lager') %}
+              {% if tl == 'aus' %}➖ Teilelager: aus (keine Part-DB-URL){% elif tl in ['unknown','unavailable','fehler'] %}⚠️ Teilelager: {{ state_attr('sensor.pm_druckteile_lager','meldung') or 'noch keine Daten' }}{% else %}✅ Teilelager (Part-DB): {{ tl }} Teile am Lager{% endif %}
               {% set pu = states('sensor.pm_paket_update') %}
               {% if pu == 'aktuell' %}✅ Paket: aktuell (entspricht GitHub){% elif pu == 'Update verfügbar' %}⬆️ Paket: neue Version auf GitHub – unten auf „Paket von GitHub aktualisieren“ tippen{% else %}⚠️ Paket: Versionsprüfung nicht möglich (GitHub nicht erreichbar oder Sensor fehlt){% endif %}
           - type: tile
