@@ -428,6 +428,8 @@ views:
                 name: Stützen & Brim je Druck (falls nicht im G-Code)
               - entity: input_number.pm_kalk_druckzeit
                 name: Druckzeit je Druck
+              - entity: input_number.pm_kalk_teile_pro_druck
+                name: Teile je Druck (gleiche Teile auf der Platte)
               - entity: input_number.pm_kalk_anzahl
                 name: Anzahl Drucke
           - type: heading
@@ -465,6 +467,8 @@ views:
               {%- macro eur(x) -%}{{ ('%.2f' | format(x)) | replace('.', ',') }} €{%- endmacro -%}
               {%- set fil = (state_attr('sensor.pm_kalkulationsdaten','filamente') or []) | selectattr('label','eq', states('input_select.pm_kalk_filament')) | list | first | default(none) -%}
               {%- set n = states('input_number.pm_kalk_anzahl') | int(1) -%}
+              {%- set tpd = [states('input_number.pm_kalk_teile_pro_druck') | int(1), 1] | max -%}
+              {%- set stk = n * tpd -%}
               {%- set g_teil = states('input_number.pm_kalk_gewicht') | float(0) * n -%}
               {%- set g_st = states('input_number.pm_kalk_stuetzen') | float(0) * n -%}
               {%- set g = g_teil + g_st -%}
@@ -504,8 +508,8 @@ views:
               {%- set bez = states('input_text.pm_kalk_bezeichnung') -%}
               {%- set kunde = states('input_text.pm_kalk_kunde') -%}
               <ha-alert alert-type="{{ 'info' if intern else 'success' }}" title="{{ ('🏠 Intern' if intern else '👤 ' ~ (kunde if kunde not in ['', 'unknown'] else 'Kunde ?')) ~ ((' – ' ~ bez) if bez not in ['', 'unknown'] else '') }}">
-              <b style="font-size:1.6em">{{ eur(preis) }}</b> {{ 'Selbstkosten' if intern else ('Verkaufspreis Marktplatz' if mp else 'netto') }}{% if n > 1 %} · {{ eur(preis / n) }} je Druck{% endif %}<br>
-              {{ n }}× · {{ g | round(1) }} g · {{ h | round(2) }} h Druckzeit{% if not intern and pct > 0 %} · Selbstkosten {{ eur(sk) }} + {{ pct | int }} %{% endif %}{% if g > 0 and h > 0 %}<br>
+              <b style="font-size:1.6em">{{ eur(preis) }}</b> {{ 'Selbstkosten' if intern else ('Verkaufspreis Marktplatz' if mp else 'netto') }}{% if stk > 1 %} · <b>{{ eur(preis / stk) }} je Stück</b>{% endif %}{% if n > 1 and tpd > 1 %} · {{ eur(preis / n) }} je Druck{% endif %}<br>
+              {{ n }}× Druck{% if tpd > 1 %} à {{ tpd }} Teile = {{ stk }} Stück{% endif %} · {{ g | round(1) }} g · {{ h | round(2) }} h Druckzeit{% if not intern and pct > 0 %} · Selbstkosten {{ eur(sk) }} + {{ pct | int }} %{% endif %}{% if g > 0 and h > 0 %}<br>
               <small>Druckkosten {{ eur(k_druck) }} · {{ ('%.3f' | format(k_druck / g)) | replace('.', ',') }} €/g · {{ eur(k_druck / h) }}/h</small>{% endif %}
               </ha-alert>
 
@@ -514,15 +518,15 @@ views:
               {%- for p in pos %}
               | {{ p[0] }} | {{ p[1] }} | {{ eur(p[2]) }} | {{ (p[2] / sk * 100) | round(0) | int if sk > 0 else 0 }} % |
               {%- endfor %}
-              | **Selbstkosten** | | **{{ eur(sk) }}** | |
+              | **Selbstkosten** | {{ (eur(sk / stk) ~ ' je Stück') if stk > 1 else '' }} | **{{ eur(sk) }}** | |
               {%- if not intern %}
               | ➕ Aufschlag | {{ pct | int }} % | {{ eur(netto - sk) }} | |
               {%- if mp %}
               | **Erlös netto** | | **{{ eur(netto) }}** | |
-              | 🏪 Marktplatz-Gebühr | {{ gp }} % vom Verkaufspreis | {{ eur(preis - netto) }} | |
-              | **Verkaufspreis** | | **{{ eur(preis) }}** | |
+              | 🏪 Marktplatz-Gebühr | {{ gp | int if gp == gp | int else gp }} % vom Verkaufspreis | {{ eur(preis - netto) }} | |
+              | **Verkaufspreis** | {{ (eur(preis / stk) ~ ' je Stück') if stk > 1 else '' }} | **{{ eur(preis) }}** | |
               {%- else %}
-              | **Angebot netto** | | **{{ eur(preis) }}** | |
+              | **Angebot netto** | {{ (eur(preis / stk) ~ ' je Stück') if stk > 1 else '' }} | **{{ eur(preis) }}** | |
               {%- endif %}
               {%- endif %}
 
@@ -564,10 +568,10 @@ views:
               {%- else %}
               {%- for a in gp %}
               **{{ '🏠 Intern' if a.intern else '👤 ' ~ (a.kunde or '?') }} – {{ a.bezeichnung or a.datei or 'Auftrag' }}** <small>({{ a.erstellt | timestamp_custom('%d.%m.%Y') }})</small><br>
-              {{ a.filament }} · {{ a.anzahl }}× · {{ a.gewicht_g_gesamt }} g · {{ a.druckzeit_h_gesamt }} h<br>
+              {{ a.filament }} · {{ a.anzahl }}×{{ (' à ' ~ a.teile_pro_druck ~ ' = ' ~ a.stueck_gesamt ~ ' Stück') if a.teile_pro_druck | default(1) > 1 else '' }} · {{ a.gewicht_g_gesamt }} g · {{ a.druckzeit_h_gesamt }} h<br>
               {{ a.lager | default('…') }}<br>
               <small>Material {{ '%.2f' | format(a.kosten.material) }} · Strom {{ '%.2f' | format(a.kosten.strom) }} · Maschine {{ '%.2f' | format(a.kosten.maschine) }} · Rüsten {{ '%.2f' | format(a.kosten.ruesten) }} · Lohn {{ '%.2f' | format(a.kosten.lohn) }} · Konstruktion {{ '%.2f' | format(a.kosten.konstruktion) }}{% if a.kosten.ausschuss | default(0) %} · Ausschuss {{ '%.2f' | format(a.kosten.ausschuss) }}{% endif %}{% if a.kosten.verpackung | default(0) %} · Verpackung {{ '%.2f' | format(a.kosten.verpackung) }}{% endif %} → Selbstkosten {{ '%.2f' | format(a.kosten.selbstkosten) }} €</small><br>
-              💶 **{{ '%.2f' | format(a.kosten.preis) }} €**{{ ' (intern, ohne Aufschlag)' if a.intern }}{{ (' (Marktplatz, inkl. ' ~ '%.2f' | format(a.kosten.gebuehr) ~ ' € Gebühr)') if a.kosten.gebuehr | default(0) }}
+              💶 **{{ '%.2f' | format(a.kosten.preis) }} €**{{ (' · ' ~ '%.2f' | format(a.kosten.preis_stueck) ~ ' € je Stück') if a.stueck_gesamt | default(1) > 1 else '' }}{{ ' (intern, ohne Aufschlag)' if a.intern }}{{ (' (Marktplatz, inkl. ' ~ '%.2f' | format(a.kosten.gebuehr) ~ ' € Gebühr)') if a.kosten.gebuehr | default(0) }}
               {%- endfor %}
 
               ---

@@ -510,6 +510,14 @@ input_number:
     step: 0.25
     unit_of_measurement: "h"
     mode: box
+  pm_kalk_teile_pro_druck:
+    name: "PM Kalk Teile je Druck"
+    icon: mdi:dots-grid
+    min: 1
+    max: 500
+    step: 1
+    unit_of_measurement: "Stk"
+    mode: box
   pm_kalk_stuetzen:
     name: "PM Kalk Stützen & Brim"
     icon: mdi:texture-box
@@ -1478,6 +1486,10 @@ script:
       - variables:
           n: "{{ states('input_number.pm_kalk_anzahl') | int(1) }}"
       - variables:
+          tpd: "{{ [states('input_number.pm_kalk_teile_pro_druck') | int(1), 1] | max }}"
+      - variables:
+          stueck: "{{ n * tpd }}"
+      - variables:
           lohn: "{{ states('input_number.pm_lohnstundensatz') | float(0) }}"
       - variables:
           intern: "{{ is_state('input_boolean.pm_kalk_intern', 'on') }}"
@@ -1521,12 +1533,15 @@ script:
                 'bezeichnung': states('input_text.pm_kalk_bezeichnung'),
                 'datei': '' if is_state('input_select.pm_kalk_datei','manuell') else states('input_select.pm_kalk_datei'),
                 'filament_id': fil.id, 'filament': fil.label, 'anzahl': n,
+                'teile_pro_druck': tpd, 'stueck_gesamt': stueck,
                 'gewicht_g_gesamt': g_ges, 'stuetzen_g_gesamt': g_stuetzen, 'druckzeit_h_gesamt': h_ges,
                 'vertrieb': 'Marktplatz' if marktplatz else 'Direktverkauf',
                 'kosten': {'material': k_material, 'strom': k_strom, 'maschine': k_maschine, 'ausschuss': k_ausschuss,
                            'ruesten': k_ruesten, 'lohn': k_lohn, 'konstruktion': k_konstruktion, 'verpackung': k_verpackung,
                            'selbstkosten': selbstkosten, 'aufschlag': aufschlag, 'gebuehr': gebuehr,
-                           'preis': (selbstkosten + aufschlag + gebuehr) | round(2)}} }}
+                           'preis': (selbstkosten + aufschlag + gebuehr) | round(2),
+                           'selbstkosten_stueck': (selbstkosten / stueck) | round(2),
+                           'preis_stueck': ((selbstkosten + aufschlag + gebuehr) / stueck) | round(2)}} }}
       - action: shell_command.pm_auftrag
         data:
           aktion: neu
@@ -1543,7 +1558,7 @@ script:
           title: "Auftrag gespeichert"
           message: >-
             {{ 'Intern' if intern else (auftrag.kunde or 'Kunde ?') }} – {{ auftrag.bezeichnung or auftrag.datei or 'Auftrag' }}:
-            {{ '%.2f' | format(auftrag.kosten.preis) }} € ({{ g_ges }} g, {{ h_ges }} h)
+            {{ '%.2f' | format(auftrag.kosten.preis) }} € ({{ g_ges }} g, {{ h_ges }} h){{ (' · ' ~ stueck ~ ' Stück à ' ~ '%.2f' | format(auftrag.kosten.preis_stueck) ~ ' €') if stueck > 1 else '' }}
 
   pm_auftrag_status:
     alias: "PM Auftrag Status setzen"
@@ -1619,7 +1634,7 @@ script:
           option: Direktverkauf
       - action: input_number.set_value
         target:
-          entity_id: input_number.pm_kalk_anzahl
+          entity_id: [input_number.pm_kalk_anzahl, input_number.pm_kalk_teile_pro_druck]
         data:
           value: 1
 

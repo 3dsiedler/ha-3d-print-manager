@@ -5,6 +5,9 @@ Alle wichtigen Änderungen an diesem Projekt. Format nach [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Neu
+- **Teile je Druck:** Neues Feld `input_number.pm_kalk_teile_pro_druck` für mehrere gleiche Teile auf einer Druckplatte. Gewicht und Druckzeit gelten weiter für den ganzen Druck. Die Kalkulation zeigt Stückzahl, Selbstkosten und Preis je Stück. Gespeicherte Aufträge enthalten `teile_pro_druck`, `stueck_gesamt`, `kosten.selbstkosten_stueck` und `kosten.preis_stueck`.
+
+### Neu
 - **Kalkulation erweitert:** Neue Felder „Stützen & Brim je Druck“ (zählt zum Material und zur Lagerprüfung), „Verpackung & Versand“ und „Vertriebsweg“ (Direktverkauf oder Marktplatz).
 - **Ausschuss-Puffer:** Neuer Satz in Prozent auf die Druckkosten (Material, Strom, Maschine). Standard 0 % = wie bisher.
 - **Marktplatz-Gebühr:** Neuer Satz (Startwert 14 %). Bei Vertriebsweg „Marktplatz“ wird der Preis so berechnet, dass nach Abzug der Gebühr der Netto-Erlös bleibt.
