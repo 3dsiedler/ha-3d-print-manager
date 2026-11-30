@@ -10,6 +10,7 @@ Alle wichtigen Änderungen an diesem Projekt. Format nach [Keep a Changelog](htt
 - Neue Helfer: `input_text.pm_partdb_url`, `pm_lager_kunde`, `pm_lager_undo`, `input_number.pm_lager_menge`, `pm_lager_erloes`, `pm_lager_vk`, `input_select.pm_lager_teil`; neuer Sensor `sensor.pm_druckteile_lager`; Skripte `pm_lager_aktion`, `pm_lager_verkauft`, `pm_lager_umbuchen`.
 
 ### Geändert
+- **Update per Knopf:** Das Neuladen nach dem Update läuft jetzt im eigenen Skript `pm_neu_laden`. Vorher konnte das Update-Skript hängen bleiben, wenn es sich selbst geändert hatte (danach „Aktion script.pm_aktualisieren nicht gefunden“ bis zum Neustart). Neue `command_line`-Sensoren werden jetzt ebenfalls direkt geladen.
 - „Erledigt“ bei einem Auftrag bucht die Teile ins Teilelager (ohne Part-DB-URL wie bisher nur Status setzen).
 - Update per Knopf holt neue Hilfsskripte jetzt im selben Lauf (zweiter Abruf nach dem Neuladen).
 

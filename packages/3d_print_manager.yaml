@@ -1830,6 +1830,21 @@ script:
         data:
           value: 1
 
+  pm_neu_laden:
+    alias: "PM Nach Update neu laden"
+    icon: mdi:reload
+    description: "Wird von „PM 3D Print Manager aktualisieren“ gestartet: lädt die Konfiguration neu und holt danach neue Hilfsskripte."
+    mode: single
+    sequence:
+      - delay: "00:00:03"
+      - action: homeassistant.reload_all
+        continue_on_error: true
+      # Zweiter Abruf: holt Hilfsskripte, die erst die neue Paketdatei kennt
+      - action: shell_command.pm_update_holen
+        continue_on_error: true
+      - action: command_line.reload
+        continue_on_error: true
+
   pm_aktualisieren:
     alias: "PM 3D Print Manager aktualisieren"
     icon: mdi:cloud-download-outline
@@ -1865,11 +1880,11 @@ script:
                       message: >-
                         Neue Paketdatei geladen ({{ erg }}), Konfiguration wird neu geladen.
                         Änderungen an Sensoren mit command_line oder rest werden erst nach einem Neustart von Home Assistant wirksam.
-                  - action: homeassistant.reload_all
-                    continue_on_error: true
-                  # Zweiter Abruf: holt Hilfsskripte, die erst die neue Paketdatei kennt
-                  - action: shell_command.pm_update_holen
-                    continue_on_error: true
+                  # Neu laden in einem eigenen Skript, ohne zu warten: Lädt sich dieses Skript selbst neu,
+                  # während es noch läuft, bleibt es sonst bis zum HA-Neustart hängen.
+                  - action: script.turn_on
+                    target:
+                      entity_id: script.pm_neu_laden
           - conditions: "{{ erg == 'AKTUELL' }}"
             sequence:
               - action: persistent_notification.create
