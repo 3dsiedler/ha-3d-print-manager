@@ -235,8 +235,17 @@ def mittel(alt_menge, alt_preis, neu_menge, neu_preis):
     return (alt_menge * alt_preis + neu_menge * neu_preis) / ges
 
 
-def lot_aendern(teil, art, delta, vk=None, sk=None, zeile=""):
-    """Menge einer Charge aendern (anlegen, wenn noetig). Bei Zugang werden die Preise gewichtet gemittelt."""
+def entmitteln(alt_menge, mittelwert, ab_menge, preis):
+    """Gegenstueck zu mittel(): Zugang wieder aus dem Mittelwert herausrechnen (Storno)."""
+    rest = alt_menge - ab_menge
+    if rest <= 0.0001 or preis <= 0 or mittelwert <= 0:
+        return mittelwert
+    return max((alt_menge * mittelwert - ab_menge * preis) / rest, 0)
+
+
+def lot_aendern(teil, art, delta, vk=None, sk=None, zeile="", storno=False):
+    """Menge einer Charge aendern (anlegen, wenn noetig). Bei Zugang werden die Preise gewichtet gemittelt,
+    bei storno=True wird der stornierte Zugang wieder herausgerechnet."""
     l = lot_in(teil, art)
     if l is None:
         if delta <= 0:
@@ -255,12 +264,16 @@ def lot_aendern(teil, art, delta, vk=None, sk=None, zeile=""):
         n_vk = mittel(alt, a_vk, delta, vk) if vk else a_vk
         n_sk = mittel(alt, a_sk, delta, sk) if sk else a_sk
         body["description"] = preise_text(art, n_vk, n_sk)
+    elif storno:
+        n_vk = entmitteln(alt, a_vk, -delta, vk or 0)
+        n_sk = entmitteln(alt, a_sk, -delta, sk or 0)
+        body["description"] = preise_text(art, n_vk, n_sk)
     patch(iri(l), body)
     return alt, max(neu, 0)
 
 
-def eigen_preis(teil, sk_neu, menge_neu):
-    """Preis beim Lieferanten 'Eigenfertigung' = gewichtete Selbstkosten je Stueck."""
+def eigen_preis(teil, sk_neu, menge_neu, storno=False):
+    """Preis beim Lieferanten 'Eigenfertigung' = gewichtete Selbstkosten je Stueck (nach Zugang bzw. Storno)."""
     if sk_neu <= 0 or menge_neu <= 0:
         return
     bestand = 0.0
@@ -268,7 +281,7 @@ def eigen_preis(teil, sk_neu, menge_neu):
         l = lot_in(teil, art)
         if l is not None:
             bestand += zahl(l.get("amount"))
-    bestand = max(bestand - menge_neu, 0)
+    bestand = bestand + menge_neu if storno else max(bestand - menge_neu, 0)
     lief = lieferant()
     od = None
     for o in teil.get("orderdetails") or []:
@@ -284,7 +297,8 @@ def eigen_preis(teil, sk_neu, menge_neu):
         api("POST", "/api/pricedetails", {"orderdetail": od["@id"], "price": "%.4f" % sk_neu,
                                           "min_discount_quantity": 1, "price_related_quantity": 1})
     else:
-        neu = mittel(bestand, zahl(pd.get("price_per_unit") or pd.get("price")), menge_neu, sk_neu)
+        alt = zahl(pd.get("price_per_unit") or pd.get("price"))
+        neu = entmitteln(bestand, alt, menge_neu, sk_neu) if storno else mittel(bestand, alt, menge_neu, sk_neu)
         patch(iri(pd), {"price": "%.4f" % neu})
 
 
@@ -336,7 +350,12 @@ def storno(bid=None):
     vorhanden = zahl(l.get("amount")) if l else 0.0
     ab = min(vorhanden, zahl(e.get("menge")))
     if ab > 0:
-        lot_aendern(teil, e["lager"], -ab, zeile="%s -%s Storno (Fehldruck)" % (jetzt(), mg(ab)))
+        lot_aendern(teil, e["lager"], -ab, vk=zahl(e.get("vk")), sk=zahl(e.get("sk")), storno=True,
+                    zeile="%s -%s Storno (Fehldruck)" % (jetzt(), mg(ab)))
+        try:
+            eigen_preis(api("GET", teil["@id"]), zahl(e.get("sk")), ab, storno=True)
+        except Exception:  # noqa: BLE001
+            pass
     log = json_laden(LOG, [])
     for x in log:
         if x.get("id") == bid:
@@ -516,7 +535,7 @@ def bestand():
     orte = {lagerort("verkauf"): "verkauf", lagerort("selbstkosten"): "selbstkosten"}
     seite = 1
     while seite <= 20:
-        m = members(api("GET", "/api/parts?itemsPerPage=100&page=%d&category=%s" % (seite, urllib.parse.quote(kat))))
+        m = members(api("GET", "/api/parts?itemsPerPage=100&page=%d&category=%s" % (seite, kat.rsplit("/", 1)[-1])))
         for p in m:
             z = {"name": p.get("name"), "verkauf": 0.0, "selbstkosten": 0.0, "vk": 0.0, "sk_verkauf": 0.0, "sk": 0.0}
             for l in lots_von(p):
