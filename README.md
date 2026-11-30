@@ -43,7 +43,9 @@ Druckverwaltung, Filamentlager und Auftragskalkulation für **Klipper-Drucker mi
 
 **Aufträge**
 - Kalkulation aus G-Code (Gewicht & Zeit automatisch) oder manuell
-- Kostenaufteilung: Material, Strom (lernender Erfahrungswert kWh/Druckstunde), Maschine, Rüsten, Nacharbeit, Konstruktion, Aufschlag – kundenbezogen oder intern
+- Kostenaufteilung: Material (inkl. Stützen & Brim), Strom (lernender Erfahrungswert kWh/Druckstunde), Maschine, Ausschuss-Puffer, Rüsten, Nacharbeit, Konstruktion, Verpackung & Versand, Aufschlag – kundenbezogen oder intern
+- Vertriebsweg Direktverkauf oder Marktplatz: Bei Marktplatz wird die Gebühr (Standard 14 %) auf den Verkaufspreis aufgeschlagen, damit der Netto-Erlös bleibt
+- Kennzahlen Druckkosten je Gramm und je Druckstunde
 - Lagerprüfung: Bestand − laufende/anstehende Drucke − geplante Aufträge
 - Geplante Aufträge mit Status, Bestellliste mit Mindestbestand und günstigstem Lieferanten-Vorschlag
 
@@ -92,7 +94,7 @@ Druckverwaltung, Filamentlager und Auftragskalkulation für **Klipper-Drucker mi
    - Plätze am Drucker, z. B. `AMS-1,AMS-2,Halter:2` (`:2` = Platz für 2 Spulen)
    - Bevorzugte Händler (Komma-getrennt), Lagerort für Wareneingang, KI-Entität (z. B. `ai_task.openai_ai_task`)
    - Meldung bei Druckende: `notify`-Entitäten der Handys mit Companion-App (z. B. `notify.pixel_10_pro_xl`; Antippen der Meldung öffnet das Dashboard) und der Alexa-Durchsagen (z. B. `notify.echo_wohnzimmer_sprechen`, benötigt die Alexa-Integration; „…_sprechen“ liest den Text direkt vor, „…_durchsagen“ braucht freigeschaltete Durchsagen in der Alexa-App und blieb im Test stumm), Zeitfenster für Durchsagen (Standard 8–22 Uhr)
-   - Sätze im Reiter *Aufträge* (Maschine, Lohn, Konstruktion, Aufschlag, Mindestbestand)
+   - Sätze im Reiter *Aufträge* (Maschine, Lohn, Konstruktion, Aufschlag, Ausschuss-Puffer, Marktplatz-Gebühr, Mindestbestand)
 8. Der **Verbindungstest** im Reiter *Einstellungen* zeigt nach spätestens 5 Minuten, ob alles erreichbar ist.
 
 > 📷 **Fotoerkennung:** Fotos landen in *Medien → Mein Medium → filament_fotos*. Hochladen dürfen in Home Assistant nur **Administratoren**.

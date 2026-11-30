@@ -424,6 +424,8 @@ views:
                 name: Filament
               - entity: input_number.pm_kalk_gewicht
                 name: Filament je Druck
+              - entity: input_number.pm_kalk_stuetzen
+                name: Stützen & Brim je Druck (falls nicht im G-Code)
               - entity: input_number.pm_kalk_druckzeit
                 name: Druckzeit je Druck
               - entity: input_number.pm_kalk_anzahl
@@ -441,6 +443,17 @@ views:
                 name: Nacharbeit (gesamt)
               - entity: input_number.pm_kalk_konstruktion
                 name: Konstruktion
+          - type: heading
+            heading: Verkauf
+            heading_style: subtitle
+            icon: mdi:storefront-outline
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: input_select.pm_kalk_vertrieb
+                name: Vertriebsweg
+              - entity: input_number.pm_kalk_verpackung
+                name: Verpackung & Versand (gesamt)
 
       - type: grid
         cards:
@@ -452,7 +465,9 @@ views:
               {%- macro eur(x) -%}{{ ('%.2f' | format(x)) | replace('.', ',') }} €{%- endmacro -%}
               {%- set fil = (state_attr('sensor.pm_kalkulationsdaten','filamente') or []) | selectattr('label','eq', states('input_select.pm_kalk_filament')) | list | first | default(none) -%}
               {%- set n = states('input_number.pm_kalk_anzahl') | int(1) -%}
-              {%- set g = states('input_number.pm_kalk_gewicht') | float(0) * n -%}
+              {%- set g_teil = states('input_number.pm_kalk_gewicht') | float(0) * n -%}
+              {%- set g_st = states('input_number.pm_kalk_stuetzen') | float(0) * n -%}
+              {%- set g = g_teil + g_st -%}
               {%- set h = states('input_number.pm_kalk_druckzeit') | float(0) * n -%}
               {%- set pkg = fil.preis_kg if fil and fil.preis_kg else states('input_number.pm_filamentpreis') | float(0) -%}
               {%- set kwh = states('input_number.pm_energie_pro_druckstunde') | float(0) -%}
@@ -463,22 +478,35 @@ views:
               {%- set rz = states('input_number.pm_kalk_ruestzeit') | float(0) -%}
               {%- set na = states('input_number.pm_kalk_nacharbeit') | float(0) -%}
               {%- set kh = states('input_number.pm_kalk_konstruktion') | float(0) -%}
+              {%- set vp = states('input_number.pm_kalk_verpackung') | float(0) -%}
+              {%- set ap = states('input_number.pm_ausschuss_puffer') | float(0) -%}
+              {%- set k_mat = g / 1000 * pkg -%}
+              {%- set k_strom = h * kwh * sp -%}
+              {%- set k_masch = h * ms -%}
+              {%- set k_druck = k_mat + k_strom + k_masch -%}
               {%- set pos = [
-                ('🧵 Material', (g | round(0) | int) ~ ' g × ' ~ ('%.2f' | format(pkg)) | replace('.', ',') ~ ' €/kg', g / 1000 * pkg),
-                ('⚡ Strom', (h | round(2)) ~ ' h × ' ~ kwh ~ ' kWh/h', h * kwh * sp),
-                ('🖨️ Maschine', (h | round(2)) ~ ' h × ' ~ ('%.2f' | format(ms)) | replace('.', ',') ~ ' €/h', h * ms),
+                ('🧵 Material', (g_teil | round(0) | int) ~ ' g' ~ ((' + ' ~ (g_st | round(0) | int) ~ ' g Stützen') if g_st > 0 else '') ~ ' × ' ~ ('%.2f' | format(pkg)) | replace('.', ',') ~ ' €/kg', k_mat),
+                ('⚡ Strom', (h | round(2)) ~ ' h × ' ~ kwh ~ ' kWh/h', k_strom),
+                ('🖨️ Maschine', (h | round(2)) ~ ' h × ' ~ ('%.2f' | format(ms)) | replace('.', ',') ~ ' €/h', k_masch)]
+                + ([('♻️ Ausschuss-Puffer', (ap | int) ~ ' % der Druckkosten', k_druck * ap / 100)] if ap > 0 else [])
+                + [
                 ('🔧 Rüsten', (rz | int) ~ ' min', rz / 60 * lohn),
                 ('✋ Nacharbeit', (na | int) ~ ' min', na / 60 * lohn),
-                ('📐 Konstruktion', kh ~ ' h', kh * ksatz)] -%}
+                ('📐 Konstruktion', kh ~ ' h', kh * ksatz)]
+                + ([('📦 Verpackung & Versand', 'pauschal', vp)] if vp > 0 else []) -%}
               {%- set sk = pos | map(attribute=2) | sum -%}
               {%- set intern = is_state('input_boolean.pm_kalk_intern','on') -%}
               {%- set pct = 0 if intern else states('input_number.pm_gewinnaufschlag') | float(0) -%}
-              {%- set preis = sk * (1 + pct / 100) -%}
+              {%- set netto = sk * (1 + pct / 100) -%}
+              {%- set mp = not intern and is_state('input_select.pm_kalk_vertrieb', 'Marktplatz') -%}
+              {%- set gp = states('input_number.pm_marktplatz_gebuehr') | float(0) if mp else 0 -%}
+              {%- set preis = netto / (1 - gp / 100) if gp < 100 else netto -%}
               {%- set bez = states('input_text.pm_kalk_bezeichnung') -%}
               {%- set kunde = states('input_text.pm_kalk_kunde') -%}
               <ha-alert alert-type="{{ 'info' if intern else 'success' }}" title="{{ ('🏠 Intern' if intern else '👤 ' ~ (kunde if kunde not in ['', 'unknown'] else 'Kunde ?')) ~ ((' – ' ~ bez) if bez not in ['', 'unknown'] else '') }}">
-              <b style="font-size:1.6em">{{ eur(preis) }}</b> {{ 'Selbstkosten' if intern else 'netto' }}{% if n > 1 %} · {{ eur(preis / n) }} je Druck{% endif %}<br>
-              {{ n }}× · {{ g | round(1) }} g · {{ h | round(2) }} h Druckzeit{% if not intern and pct > 0 %} · Selbstkosten {{ eur(sk) }} + {{ pct | int }} %{% endif %}
+              <b style="font-size:1.6em">{{ eur(preis) }}</b> {{ 'Selbstkosten' if intern else ('Verkaufspreis Marktplatz' if mp else 'netto') }}{% if n > 1 %} · {{ eur(preis / n) }} je Druck{% endif %}<br>
+              {{ n }}× · {{ g | round(1) }} g · {{ h | round(2) }} h Druckzeit{% if not intern and pct > 0 %} · Selbstkosten {{ eur(sk) }} + {{ pct | int }} %{% endif %}{% if g > 0 and h > 0 %}<br>
+              <small>Druckkosten {{ eur(k_druck) }} · {{ ('%.3f' | format(k_druck / g)) | replace('.', ',') }} €/g · {{ eur(k_druck / h) }}/h</small>{% endif %}
               </ha-alert>
 
               | Kostenart | Grundlage | Betrag | Anteil |
@@ -488,8 +516,14 @@ views:
               {%- endfor %}
               | **Selbstkosten** | | **{{ eur(sk) }}** | |
               {%- if not intern %}
-              | ➕ Aufschlag | {{ pct | int }} % | {{ eur(preis - sk) }} | |
+              | ➕ Aufschlag | {{ pct | int }} % | {{ eur(netto - sk) }} | |
+              {%- if mp %}
+              | **Erlös netto** | | **{{ eur(netto) }}** | |
+              | 🏪 Marktplatz-Gebühr | {{ gp }} % vom Verkaufspreis | {{ eur(preis - netto) }} | |
+              | **Verkaufspreis** | | **{{ eur(preis) }}** | |
+              {%- else %}
               | **Angebot netto** | | **{{ eur(preis) }}** | |
+              {%- endif %}
               {%- endif %}
 
               {% if fil and not fil.preis_kg %}<ha-alert alert-type="info">Für diese Sorte ist in Spoolman kein Preis hinterlegt – es wird der Fallback von {{ eur(pkg) }}/kg verwendet.</ha-alert>
@@ -532,8 +566,8 @@ views:
               **{{ '🏠 Intern' if a.intern else '👤 ' ~ (a.kunde or '?') }} – {{ a.bezeichnung or a.datei or 'Auftrag' }}** <small>({{ a.erstellt | timestamp_custom('%d.%m.%Y') }})</small><br>
               {{ a.filament }} · {{ a.anzahl }}× · {{ a.gewicht_g_gesamt }} g · {{ a.druckzeit_h_gesamt }} h<br>
               {{ a.lager | default('…') }}<br>
-              <small>Material {{ '%.2f' | format(a.kosten.material) }} · Strom {{ '%.2f' | format(a.kosten.strom) }} · Maschine {{ '%.2f' | format(a.kosten.maschine) }} · Rüsten {{ '%.2f' | format(a.kosten.ruesten) }} · Lohn {{ '%.2f' | format(a.kosten.lohn) }} · Konstruktion {{ '%.2f' | format(a.kosten.konstruktion) }} → Selbstkosten {{ '%.2f' | format(a.kosten.selbstkosten) }} €</small><br>
-              💶 **{{ '%.2f' | format(a.kosten.preis) }} €**{{ ' (intern, ohne Aufschlag)' if a.intern }}
+              <small>Material {{ '%.2f' | format(a.kosten.material) }} · Strom {{ '%.2f' | format(a.kosten.strom) }} · Maschine {{ '%.2f' | format(a.kosten.maschine) }} · Rüsten {{ '%.2f' | format(a.kosten.ruesten) }} · Lohn {{ '%.2f' | format(a.kosten.lohn) }} · Konstruktion {{ '%.2f' | format(a.kosten.konstruktion) }}{% if a.kosten.ausschuss | default(0) %} · Ausschuss {{ '%.2f' | format(a.kosten.ausschuss) }}{% endif %}{% if a.kosten.verpackung | default(0) %} · Verpackung {{ '%.2f' | format(a.kosten.verpackung) }}{% endif %} → Selbstkosten {{ '%.2f' | format(a.kosten.selbstkosten) }} €</small><br>
+              💶 **{{ '%.2f' | format(a.kosten.preis) }} €**{{ ' (intern, ohne Aufschlag)' if a.intern }}{{ (' (Marktplatz, inkl. ' ~ '%.2f' | format(a.kosten.gebuehr) ~ ' € Gebühr)') if a.kosten.gebuehr | default(0) }}
               {%- endfor %}
 
               ---
@@ -629,6 +663,10 @@ views:
                 name: Konstruktion
               - entity: input_number.pm_gewinnaufschlag
                 name: Aufschlag Kunden
+              - entity: input_number.pm_ausschuss_puffer
+                name: Ausschuss-Puffer (auf Druckkosten)
+              - entity: input_number.pm_marktplatz_gebuehr
+                name: Marktplatz-Gebühr
               - entity: input_number.pm_energie_pro_druckstunde
                 name: Energie je Druckstunde (lernt mit)
               - entity: sensor.pm_strompreis

@@ -4,6 +4,16 @@ Alle wichtigen Änderungen an diesem Projekt. Format nach [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Neu
+- **Kalkulation erweitert:** Neue Felder „Stützen & Brim je Druck“ (zählt zum Material und zur Lagerprüfung), „Verpackung & Versand“ und „Vertriebsweg“ (Direktverkauf oder Marktplatz).
+- **Ausschuss-Puffer:** Neuer Satz in Prozent auf die Druckkosten (Material, Strom, Maschine). Standard 0 % = wie bisher.
+- **Marktplatz-Gebühr:** Neuer Satz (Startwert 14 %). Bei Vertriebsweg „Marktplatz“ wird der Preis so berechnet, dass nach Abzug der Gebühr der Netto-Erlös bleibt.
+- **Kennzahlen im Ergebnis:** Druckkosten gesamt, je Gramm und je Druckstunde.
+- Gespeicherte Aufträge enthalten zusätzlich `ausschuss`, `verpackung`, `gebuehr`, `stuetzen_g_gesamt` und `vertrieb`. Ältere Aufträge werden weiter korrekt angezeigt.
+
+### Dashboard
+- Reiter *Aufträge*: Feld „Stützen & Brim“, neuer Block „Verkauf“, neue Sätze „Ausschuss-Puffer“ und „Marktplatz-Gebühr“, neue Ergebnis-Karte. Dashboard-Datei neu einfügen oder die drei Karten von Hand übernehmen.
+
 ## [0.1.5-beta] – 2026-11-23
 
 ### Neu
