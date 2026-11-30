@@ -1688,16 +1688,16 @@ script:
         required: true
         example: druck_fertig
         selector:
-          text: {}
+          text:
       daten:
         name: Daten
         selector:
-          object: {}
+          object:
       melden:
         name: Ergebnis melden
         description: "Ergebnis auch bei Erfolg als Benachrichtigung zeigen (Fehler werden immer gemeldet)"
         selector:
-          boolean: {}
+          boolean:
     sequence:
       - action: shell_command.pm_lager
         data:
