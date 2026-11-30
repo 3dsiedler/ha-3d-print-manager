@@ -2919,6 +2919,28 @@ automation:
             data:
               message: "{{ sprache }}"
 
+  - id: pm_warteschlange_sofort
+    alias: "PM Warteschlange bei Druckstart sofort aktualisieren"
+    description: >-
+      Holt Warteschlange, Vorschaubild und G-Code-Liste der Kalkulation sofort neu, wenn ein Druck
+      startet oder die Datei wechselt, statt bis zu 5 Minuten auf den nächsten Abruf zu warten.
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: sensor.pm_dateiname
+        not_to: ["unavailable", "unknown", ""]
+      - trigger: state
+        entity_id: sensor.pm_druckstatus
+        to: "printing"
+    actions:
+      - delay: "00:00:05"
+      - action: homeassistant.update_entity
+        target:
+          entity_id: sensor.pm_druckwarteschlange
+      - action: homeassistant.update_entity
+        target:
+          entity_id: sensor.pm_kalkulationsdaten
+
   - id: pm_wechsel_bereit_pruefen
     alias: "PM Bereitgelegte Spule sofort prüfen"
     description: "Aktualisiert die Prüfung, sobald die Nummer oder die aktive Spule wechselt."
