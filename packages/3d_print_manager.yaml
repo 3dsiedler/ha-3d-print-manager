@@ -2654,6 +2654,21 @@ automation:
         data:
           options: "{{ ['– bitte wählen –'] + (state_attr('sensor.pm_druckteile_lager', 'namen') or []) }}"
 
+  - id: pm_lager_nach_start
+    alias: "PM Lager – nach Neustart oder neuer Part-DB-Adresse sofort lesen"
+    description: "Der Lagersensor läuft beim Start, bevor die Part-DB-Adresse wiederhergestellt ist, und zeigt dann bis zu 15 Minuten „aus“. Diese Automation liest das Lager kurz danach neu."
+    mode: restart
+    triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: state
+        entity_id: input_text.pm_partdb_url
+    actions:
+      - delay: 20
+      - action: homeassistant.update_entity
+        target:
+          entity_id: sensor.pm_druckteile_lager
+
   - id: pm_lager_vorschlag
     alias: "PM Lager – Preisvorschlag für Verkauf und Umbuchen"
     description: "Schlägt beim Wählen von Teil oder Menge den Verkaufspreis je Stück und den Erlös vor (VK aus dem Lager, sonst Selbstkosten + Aufschlag)."

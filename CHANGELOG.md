@@ -15,6 +15,7 @@ Alle wichtigen Änderungen an diesem Projekt. Format nach [Keep a Changelog](htt
 - Update per Knopf holt neue Hilfsskripte jetzt im selben Lauf (zweiter Abruf nach dem Neuladen).
 
 ### Behoben
+- **Teilelager nach HA-Neustart „aus“:** Der Lagersensor lief beim Start, bevor die Part-DB-Adresse geladen war, und zeigte bis zu 15 Minuten „aus“. Neue Automation `pm_lager_nach_start` liest das Lager 20 Sekunden nach dem Start und nach jeder Änderung der Part-DB-Adresse neu.
 - **Neuer Druck ohne Bild und nicht in der Kalkulation:** Warteschlange und G-Code-Liste wurden nur alle 5 Minuten abgerufen. Ein frisch hochgeladener und gleich gestarteter Druck fehlte deshalb bis zu 5 Minuten lang (kein Vorschaubild, nicht im G-Code-Dropdown). Neue Automation `pm_warteschlange_sofort` aktualisiert beides beim Druckstart und beim Dateiwechsel sofort.
 
 ### Neu
