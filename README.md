@@ -43,7 +43,10 @@ Druckverwaltung, Filamentlager und Auftragskalkulation für **Klipper-Drucker mi
 
 **Aufträge**
 - Kalkulation aus G-Code (Gewicht & Zeit automatisch) oder manuell
-- Kostenaufteilung: Material, Strom (lernender Erfahrungswert kWh/Druckstunde), Maschine, Rüsten, Nacharbeit, Konstruktion, Aufschlag – kundenbezogen oder intern
+- Kostenaufteilung: Material (inkl. Stützen & Brim), Strom (lernender Erfahrungswert kWh/Druckstunde), Maschine, Ausschuss-Puffer, Rüsten, Nacharbeit, Konstruktion, Verpackung & Versand, Aufschlag – kundenbezogen oder intern
+- Vertriebsweg Direktverkauf oder Marktplatz: Bei Marktplatz wird die Gebühr (Standard 14 %) auf den Verkaufspreis aufgeschlagen, damit der Netto-Erlös bleibt
+- Kennzahlen Druckkosten je Gramm und je Druckstunde
+- Mehrere gleiche Teile je Druck: Preis und Selbstkosten je Stück
 - Lagerprüfung: Bestand − laufende/anstehende Drucke − geplante Aufträge
 - Geplante Aufträge mit Status, Bestellliste mit Mindestbestand und günstigstem Lieferanten-Vorschlag
 
@@ -57,6 +60,15 @@ Druckverwaltung, Filamentlager und Auftragskalkulation für **Klipper-Drucker mi
 **Lager**
 - Spulen an den Druckerplätzen (mit Überbelegungs-Warnung) und Bestand je Lagerort
 
+**Teilelager** (optional, mit [Part-DB](https://github.com/Part-DB/Part-DB-server))
+- Gedruckte Teile landen automatisch in Part-DB, aufgeteilt in **Verkaufslager** und **Selbstkostenlager** (Unterorte von „3D-Druck“, Kategorie „3D-Druckteile“, werden bei Bedarf angelegt)
+- Kunden- und Marktplatz-Auftrag erledigt → Verkaufslager mit kalkuliertem Verkaufspreis; interner Auftrag → Selbstkostenlager mit kalkulierten Selbstkosten
+- Gehört ein fertiger Druck zu einem geplanten Auftrag (gleiche G-Code-Datei), wird er dort gezählt; nach dem letzten Druck wird der Auftrag automatisch erledigt und eingebucht
+- Druck ohne Auftrag → 1 Stück ins Selbstkostenlager mit den gemessenen Kosten (Strom + Filament)
+- Fehldrucke werden nicht gebucht; wird ein Druck nachträglich auf Fehldruck gestellt, wird die Buchung zurückgenommen
+- Knöpfe **Verkauft** (mit dem tatsächlich erzielten Erlös, Gewinn wird mitgerechnet) und **In Verkauf umbuchen**
+- Je Teil und Lager eine Charge; Preise werden bei Zugängen gewichtet gemittelt, der Preis beim Lieferanten „Eigenfertigung“ sind die Selbstkosten je Stück
+
 ## Voraussetzungen
 
 | Was | Pflicht | Hinweis |
@@ -68,6 +80,7 @@ Druckverwaltung, Filamentlager und Auftragskalkulation für **Klipper-Drucker mi
 | [Bar Card](https://github.com/custom-cards/bar-card) (HACS) | optional | senkrechter Fortschrittsbalken |
 | Steckdose mit Energiezähler | optional | echte Stromkosten; sonst Schätzung |
 | KI-Integration mit **AI Task** (z. B. OpenAI, Google, Anthropic) | optional | Fotoerkennung Typenschild |
+| [Part-DB](https://github.com/Part-DB/Part-DB-server) mit API-Token (Rechte zum Bearbeiten) | optional | Teilelager; URL in *Einstellungen*, Token als Text in `/config/.secrets/partdb` |
 | Slicer: OrcaSlicer / PrusaSlicer / SuperSlicer | empfohlen | Material/Farbe werden aus dem G-Code gelesen |
 
 ## Installation
@@ -92,7 +105,7 @@ Druckverwaltung, Filamentlager und Auftragskalkulation für **Klipper-Drucker mi
    - Plätze am Drucker, z. B. `AMS-1,AMS-2,Halter:2` (`:2` = Platz für 2 Spulen)
    - Bevorzugte Händler (Komma-getrennt), Lagerort für Wareneingang, KI-Entität (z. B. `ai_task.openai_ai_task`)
    - Meldung bei Druckende: `notify`-Entitäten der Handys mit Companion-App (z. B. `notify.pixel_10_pro_xl`; Antippen der Meldung öffnet das Dashboard) und der Alexa-Durchsagen (z. B. `notify.echo_wohnzimmer_sprechen`, benötigt die Alexa-Integration; „…_sprechen“ liest den Text direkt vor, „…_durchsagen“ braucht freigeschaltete Durchsagen in der Alexa-App und blieb im Test stumm), Zeitfenster für Durchsagen (Standard 8–22 Uhr)
-   - Sätze im Reiter *Aufträge* (Maschine, Lohn, Konstruktion, Aufschlag, Mindestbestand)
+   - Sätze im Reiter *Aufträge* (Maschine, Lohn, Konstruktion, Aufschlag, Ausschuss-Puffer, Marktplatz-Gebühr, Mindestbestand)
 8. Der **Verbindungstest** im Reiter *Einstellungen* zeigt nach spätestens 5 Minuten, ob alles erreichbar ist.
 
 > 📷 **Fotoerkennung:** Fotos landen in *Medien → Mein Medium → filament_fotos*. Hochladen dürfen in Home Assistant nur **Administratoren**.
@@ -119,6 +132,8 @@ Im Reiter *Einstellungen* lädt der Knopf **„Paket von GitHub aktualisieren“
 | `/config/www/print_manager/` | Upload-Karte, Vorschaubilder (`thumbs/`) |
 | `/config/print_manager/auftraege.json` | gespeicherte Aufträge |
 | `/config/print_manager/kalkulation.json` | Zwischenstand für Kalkulation/Lager (wird neu erzeugt) |
+| `/config/print_manager/lager_buchungen.json` | Protokoll aller Teilelager-Buchungen inkl. Verkäufe und Erlöse |
+| `/config/www/system/pm_lager.py` | Teilelager (Part-DB), wird beim Update mitgeladen |
 | `/media/filament_fotos/` | hochgeladene Typenschild-Fotos |
 
 Alle Entitäten beginnen mit `pm_` (*print manager*).

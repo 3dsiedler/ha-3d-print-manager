@@ -424,8 +424,12 @@ views:
                 name: Filament
               - entity: input_number.pm_kalk_gewicht
                 name: Filament je Druck
+              - entity: input_number.pm_kalk_stuetzen
+                name: Stützen & Brim je Druck (falls nicht im G-Code)
               - entity: input_number.pm_kalk_druckzeit
                 name: Druckzeit je Druck
+              - entity: input_number.pm_kalk_teile_pro_druck
+                name: Teile je Druck (gleiche Teile auf der Platte)
               - entity: input_number.pm_kalk_anzahl
                 name: Anzahl Drucke
           - type: heading
@@ -441,6 +445,17 @@ views:
                 name: Nacharbeit (gesamt)
               - entity: input_number.pm_kalk_konstruktion
                 name: Konstruktion
+          - type: heading
+            heading: Verkauf
+            heading_style: subtitle
+            icon: mdi:storefront-outline
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: input_select.pm_kalk_vertrieb
+                name: Vertriebsweg
+              - entity: input_number.pm_kalk_verpackung
+                name: Verpackung & Versand (gesamt)
 
       - type: grid
         cards:
@@ -452,7 +467,11 @@ views:
               {%- macro eur(x) -%}{{ ('%.2f' | format(x)) | replace('.', ',') }} €{%- endmacro -%}
               {%- set fil = (state_attr('sensor.pm_kalkulationsdaten','filamente') or []) | selectattr('label','eq', states('input_select.pm_kalk_filament')) | list | first | default(none) -%}
               {%- set n = states('input_number.pm_kalk_anzahl') | int(1) -%}
-              {%- set g = states('input_number.pm_kalk_gewicht') | float(0) * n -%}
+              {%- set tpd = [states('input_number.pm_kalk_teile_pro_druck') | int(1), 1] | max -%}
+              {%- set stk = n * tpd -%}
+              {%- set g_teil = states('input_number.pm_kalk_gewicht') | float(0) * n -%}
+              {%- set g_st = states('input_number.pm_kalk_stuetzen') | float(0) * n -%}
+              {%- set g = g_teil + g_st -%}
               {%- set h = states('input_number.pm_kalk_druckzeit') | float(0) * n -%}
               {%- set pkg = fil.preis_kg if fil and fil.preis_kg else states('input_number.pm_filamentpreis') | float(0) -%}
               {%- set kwh = states('input_number.pm_energie_pro_druckstunde') | float(0) -%}
@@ -463,22 +482,35 @@ views:
               {%- set rz = states('input_number.pm_kalk_ruestzeit') | float(0) -%}
               {%- set na = states('input_number.pm_kalk_nacharbeit') | float(0) -%}
               {%- set kh = states('input_number.pm_kalk_konstruktion') | float(0) -%}
+              {%- set vp = states('input_number.pm_kalk_verpackung') | float(0) -%}
+              {%- set ap = states('input_number.pm_ausschuss_puffer') | float(0) -%}
+              {%- set k_mat = g / 1000 * pkg -%}
+              {%- set k_strom = h * kwh * sp -%}
+              {%- set k_masch = h * ms -%}
+              {%- set k_druck = k_mat + k_strom + k_masch -%}
               {%- set pos = [
-                ('🧵 Material', (g | round(0) | int) ~ ' g × ' ~ ('%.2f' | format(pkg)) | replace('.', ',') ~ ' €/kg', g / 1000 * pkg),
-                ('⚡ Strom', (h | round(2)) ~ ' h × ' ~ kwh ~ ' kWh/h', h * kwh * sp),
-                ('🖨️ Maschine', (h | round(2)) ~ ' h × ' ~ ('%.2f' | format(ms)) | replace('.', ',') ~ ' €/h', h * ms),
+                ('🧵 Material', (g_teil | round(0) | int) ~ ' g' ~ ((' + ' ~ (g_st | round(0) | int) ~ ' g Stützen') if g_st > 0 else '') ~ ' × ' ~ ('%.2f' | format(pkg)) | replace('.', ',') ~ ' €/kg', k_mat),
+                ('⚡ Strom', (h | round(2)) ~ ' h × ' ~ kwh ~ ' kWh/h', k_strom),
+                ('🖨️ Maschine', (h | round(2)) ~ ' h × ' ~ ('%.2f' | format(ms)) | replace('.', ',') ~ ' €/h', k_masch)]
+                + ([('♻️ Ausschuss-Puffer', (ap | int) ~ ' % der Druckkosten', k_druck * ap / 100)] if ap > 0 else [])
+                + [
                 ('🔧 Rüsten', (rz | int) ~ ' min', rz / 60 * lohn),
                 ('✋ Nacharbeit', (na | int) ~ ' min', na / 60 * lohn),
-                ('📐 Konstruktion', kh ~ ' h', kh * ksatz)] -%}
+                ('📐 Konstruktion', kh ~ ' h', kh * ksatz)]
+                + ([('📦 Verpackung & Versand', 'pauschal', vp)] if vp > 0 else []) -%}
               {%- set sk = pos | map(attribute=2) | sum -%}
               {%- set intern = is_state('input_boolean.pm_kalk_intern','on') -%}
               {%- set pct = 0 if intern else states('input_number.pm_gewinnaufschlag') | float(0) -%}
-              {%- set preis = sk * (1 + pct / 100) -%}
+              {%- set netto = sk * (1 + pct / 100) -%}
+              {%- set mp = not intern and is_state('input_select.pm_kalk_vertrieb', 'Marktplatz') -%}
+              {%- set gp = states('input_number.pm_marktplatz_gebuehr') | float(0) if mp else 0 -%}
+              {%- set preis = netto / (1 - gp / 100) if gp < 100 else netto -%}
               {%- set bez = states('input_text.pm_kalk_bezeichnung') -%}
               {%- set kunde = states('input_text.pm_kalk_kunde') -%}
               <ha-alert alert-type="{{ 'info' if intern else 'success' }}" title="{{ ('🏠 Intern' if intern else '👤 ' ~ (kunde if kunde not in ['', 'unknown'] else 'Kunde ?')) ~ ((' – ' ~ bez) if bez not in ['', 'unknown'] else '') }}">
-              <b style="font-size:1.6em">{{ eur(preis) }}</b> {{ 'Selbstkosten' if intern else 'netto' }}{% if n > 1 %} · {{ eur(preis / n) }} je Druck{% endif %}<br>
-              {{ n }}× · {{ g | round(1) }} g · {{ h | round(2) }} h Druckzeit{% if not intern and pct > 0 %} · Selbstkosten {{ eur(sk) }} + {{ pct | int }} %{% endif %}
+              <b style="font-size:1.6em">{{ eur(preis) }}</b> {{ 'Selbstkosten' if intern else ('Verkaufspreis Marktplatz' if mp else 'netto') }}{% if stk > 1 %} · <b>{{ eur(preis / stk) }} je Stück</b>{% endif %}{% if n > 1 and tpd > 1 %} · {{ eur(preis / n) }} je Druck{% endif %}<br>
+              {{ n }}× Druck{% if tpd > 1 %} à {{ tpd }} Teile = {{ stk }} Stück{% endif %} · {{ g | round(1) }} g · {{ h | round(2) }} h Druckzeit{% if not intern and pct > 0 %} · Selbstkosten {{ eur(sk) }} + {{ pct | int }} %{% endif %}{% if g > 0 and h > 0 %}<br>
+              <small>Druckkosten {{ eur(k_druck) }} · {{ ('%.3f' | format(k_druck / g)) | replace('.', ',') }} €/g · {{ eur(k_druck / h) }}/h</small>{% endif %}
               </ha-alert>
 
               | Kostenart | Grundlage | Betrag | Anteil |
@@ -486,10 +518,16 @@ views:
               {%- for p in pos %}
               | {{ p[0] }} | {{ p[1] }} | {{ eur(p[2]) }} | {{ (p[2] / sk * 100) | round(0) | int if sk > 0 else 0 }} % |
               {%- endfor %}
-              | **Selbstkosten** | | **{{ eur(sk) }}** | |
+              | **Selbstkosten** | {{ (eur(sk / stk) ~ ' je Stück') if stk > 1 else '' }} | **{{ eur(sk) }}** | |
               {%- if not intern %}
-              | ➕ Aufschlag | {{ pct | int }} % | {{ eur(preis - sk) }} | |
-              | **Angebot netto** | | **{{ eur(preis) }}** | |
+              | ➕ Aufschlag | {{ pct | int }} % | {{ eur(netto - sk) }} | |
+              {%- if mp %}
+              | **Erlös netto** | | **{{ eur(netto) }}** | |
+              | 🏪 Marktplatz-Gebühr | {{ gp | int if gp == gp | int else gp }} % vom Verkaufspreis | {{ eur(preis - netto) }} | |
+              | **Verkaufspreis** | {{ (eur(preis / stk) ~ ' je Stück') if stk > 1 else '' }} | **{{ eur(preis) }}** | |
+              {%- else %}
+              | **Angebot netto** | {{ (eur(preis / stk) ~ ' je Stück') if stk > 1 else '' }} | **{{ eur(preis) }}** | |
+              {%- endif %}
               {%- endif %}
 
               {% if fil and not fil.preis_kg %}<ha-alert alert-type="info">Für diese Sorte ist in Spoolman kein Preis hinterlegt – es wird der Fallback von {{ eur(pkg) }}/kg verwendet.</ha-alert>
@@ -530,10 +568,10 @@ views:
               {%- else %}
               {%- for a in gp %}
               **{{ '🏠 Intern' if a.intern else '👤 ' ~ (a.kunde or '?') }} – {{ a.bezeichnung or a.datei or 'Auftrag' }}** <small>({{ a.erstellt | timestamp_custom('%d.%m.%Y') }})</small><br>
-              {{ a.filament }} · {{ a.anzahl }}× · {{ a.gewicht_g_gesamt }} g · {{ a.druckzeit_h_gesamt }} h<br>
+              {{ a.filament }} · {{ a.anzahl }}×{{ (' à ' ~ a.teile_pro_druck ~ ' = ' ~ a.stueck_gesamt ~ ' Stück') if a.teile_pro_druck | default(1) > 1 else '' }} · {{ a.gewicht_g_gesamt }} g · {{ a.druckzeit_h_gesamt }} h{{ (' · ✅ ' ~ a.drucke_fertig ~ '/' ~ a.anzahl ~ ' gedruckt') if a.drucke_fertig | default(0) > 0 }}<br>
               {{ a.lager | default('…') }}<br>
-              <small>Material {{ '%.2f' | format(a.kosten.material) }} · Strom {{ '%.2f' | format(a.kosten.strom) }} · Maschine {{ '%.2f' | format(a.kosten.maschine) }} · Rüsten {{ '%.2f' | format(a.kosten.ruesten) }} · Lohn {{ '%.2f' | format(a.kosten.lohn) }} · Konstruktion {{ '%.2f' | format(a.kosten.konstruktion) }} → Selbstkosten {{ '%.2f' | format(a.kosten.selbstkosten) }} €</small><br>
-              💶 **{{ '%.2f' | format(a.kosten.preis) }} €**{{ ' (intern, ohne Aufschlag)' if a.intern }}
+              <small>Material {{ '%.2f' | format(a.kosten.material) }} · Strom {{ '%.2f' | format(a.kosten.strom) }} · Maschine {{ '%.2f' | format(a.kosten.maschine) }} · Rüsten {{ '%.2f' | format(a.kosten.ruesten) }} · Lohn {{ '%.2f' | format(a.kosten.lohn) }} · Konstruktion {{ '%.2f' | format(a.kosten.konstruktion) }}{% if a.kosten.ausschuss | default(0) %} · Ausschuss {{ '%.2f' | format(a.kosten.ausschuss) }}{% endif %}{% if a.kosten.verpackung | default(0) %} · Verpackung {{ '%.2f' | format(a.kosten.verpackung) }}{% endif %} → Selbstkosten {{ '%.2f' | format(a.kosten.selbstkosten) }} €</small><br>
+              💶 **{{ '%.2f' | format(a.kosten.preis) }} €**{{ (' · ' ~ '%.2f' | format(a.kosten.preis_stueck) ~ ' € je Stück') if a.stueck_gesamt | default(1) > 1 else '' }}{{ ' (intern, ohne Aufschlag)' if a.intern }}{{ (' (Marktplatz, inkl. ' ~ '%.2f' | format(a.kosten.gebuehr) ~ ' € Gebühr)') if a.kosten.gebuehr | default(0) }}
               {%- endfor %}
 
               ---
@@ -629,6 +667,10 @@ views:
                 name: Konstruktion
               - entity: input_number.pm_gewinnaufschlag
                 name: Aufschlag Kunden
+              - entity: input_number.pm_ausschuss_puffer
+                name: Ausschuss-Puffer (auf Druckkosten)
+              - entity: input_number.pm_marktplatz_gebuehr
+                name: Marktplatz-Gebühr
               - entity: input_number.pm_energie_pro_druckstunde
                 name: Energie je Druckstunde (lernt mit)
               - entity: sensor.pm_strompreis
@@ -877,6 +919,126 @@ views:
               {% endfor %}
 
   # ===========================================================================
+  - title: Teilelager
+    path: teilelager
+    icon: mdi:package-variant-closed
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Gedruckte Teile am Lager
+            icon: mdi:package-variant-closed
+          - type: markdown
+            content: |-
+              {%- set s = states('sensor.pm_druckteile_lager') -%}
+              {%- set a = states.sensor.pm_druckteile_lager.attributes if states.sensor.pm_druckteile_lager else {} -%}
+              {%- macro eur(x) -%}{{ ('%.2f' | format(x | float(0))) | replace('.', ',') }} €{%- endmacro -%}
+              {%- macro stk(x) -%}{{ ('%g' | format(x | float(0))) | replace('.', ',') }}{%- endmacro -%}
+              {%- if s == 'aus' %}
+              <ha-alert alert-type="info">Das Lager für gedruckte Teile ist aus. Unter *Einstellungen → Verbindungen* die Part-DB-URL eintragen und den Token in <code>/config/.secrets/partdb</code> ablegen.</ha-alert>
+              {%- elif s in ['unknown', 'unavailable', 'fehler'] %}
+              <ha-alert alert-type="warning">Part-DB: {{ a.meldung | default('noch keine Daten') }}</ha-alert>
+              {%- else %}
+              | | Stück | Wert |
+              |---|--:|--:|
+              | 🏪 **Verkaufslager** | {{ stk(a.stueck_verkauf) }} | {{ eur(a.wert_vk) }} VK |
+              | 🏠 **Selbstkostenlager** | {{ stk(a.stueck_selbstkosten) }} | |
+              | **Lagerwert zu Selbstkosten** | | {{ eur(a.wert_sk) }} |
+
+              💶 **Verkauft:** {{ stk(a.verkauft_stueck) }} Stk · Umsatz {{ eur(a.umsatz) }} · Gewinn {{ eur(a.gewinn) }}<br>
+              <small>davon {{ now().year }}: Umsatz {{ eur(a.umsatz_jahr) }} · Gewinn {{ eur(a.gewinn_jahr) }}</small>
+
+              {% if a.teile %}
+              | Teil | 🏪 Verkauf | VK/Stk | 🏠 Selbstk. | SK/Stk |
+              |---|--:|--:|--:|--:|
+              {%- for t in a.teile %}
+              | {{ t.name }} | {{ stk(t.verkauf) if t.verkauf else '–' }} | {{ eur(t.vk) if t.verkauf else '' }} | {{ stk(t.selbstkosten) if t.selbstkosten else '–' }} | {{ eur(t.sk if t.selbstkosten else t.sk_verkauf) }} |
+              {%- endfor %}
+              {% else %}
+              _Noch keine gedruckten Teile am Lager. Fertige Aufträge und Drucke werden automatisch eingebucht._
+              {% endif %}
+              {%- endif %}
+          - type: heading
+            heading: Letzte Buchungen
+            icon: mdi:history
+          - type: markdown
+            content: |-
+              {%- set l = state_attr('sensor.pm_druckteile_lager', 'letzte') or [] -%}
+              {%- set art = {'ein': '➕ ein', 'storno': '↩️ Storno', 'umbuchen': '🔀 umgebucht', 'verkauf': '💶 verkauft'} -%}
+              {%- if not l %}_Noch keine Buchungen._
+              {%- else %}
+              | Zeit | Buchung | Teil | Stk | € |
+              |---|---|---|--:|--:|
+              {%- for e in l %}
+              | {{ e.zeit }} | {{ art[e.art] | default(e.art) }}{{ ' (storniert)' if e.storniert }} | {{ e.name }}{{ (' → ' ~ e.lager) if e.lager and e.art == 'ein' }} | {{ ('%g' | format(e.menge | float(0))) | replace('.', ',') }} | {{ (('%.2f' | format(e.betrag | float(0))) | replace('.', ',')) if e.betrag else '' }} |
+              {%- endfor %}
+              {%- endif %}
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Verkauft buchen
+            icon: mdi:cash-register
+          - type: tile
+            entity: input_select.pm_lager_teil
+            name: Teil
+            features:
+              - type: select-options
+            features_position: bottom
+            grid_options:
+              columns: 12
+              rows: 2
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: input_number.pm_lager_menge
+                name: Menge
+              - entity: input_number.pm_lager_erloes
+                name: Erlös gesamt (tatsächlich erhalten)
+              - entity: input_text.pm_lager_kunde
+                name: Kunde (optional)
+          - type: button
+            name: Verkauft
+            icon: mdi:cash-register
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.pm_lager_verkauft
+              confirmation:
+                text: Gewählte Menge als verkauft ausbuchen?
+            grid_options:
+              columns: 12
+              rows: 1
+          - type: markdown
+            content: >-
+              <small>Bucht zuerst aus dem Verkaufslager, den Rest aus dem Selbstkostenlager.
+              Der Erlös wird mit den Selbstkosten verrechnet (Gewinn oben).</small>
+          - type: heading
+            heading: In Verkauf umbuchen
+            icon: mdi:swap-horizontal
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: input_number.pm_lager_vk
+                name: Verkaufspreis je Stück
+          - type: button
+            name: Vom Selbstkostenlager ins Verkaufslager
+            icon: mdi:swap-horizontal
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.pm_lager_umbuchen
+            grid_options:
+              columns: 12
+              rows: 1
+          - type: markdown
+            content: >-
+              <small>Teil und Menge von oben. Der Preisvorschlag kommt aus dem Lager
+              oder aus Selbstkosten + Gewinnaufschlag und kann überschrieben werden.</small>
+
+  # ===========================================================================
   - title: Einstellungen
     path: einstellungen
     icon: mdi:cog-outline
@@ -897,6 +1059,8 @@ views:
                 name: Spoolman-API (Spoolman …:7912/api/v1 · FilaMan …:8083/spoolman/api/v1)
               - entity: input_text.pm_ki_entity
                 name: KI für Fotoerkennung (z. B. ai_task.openai_ai_task)
+              - entity: input_text.pm_partdb_url
+                name: Part-DB-URL für das Teilelager (z. B. http://192.168.1.60, leer = aus)
           - type: markdown
             content: |-
               {%- set q = states('sensor.pm_druckwarteschlange') -%}
@@ -908,6 +1072,8 @@ views:
               {% if spule in ['unknown','unavailable'] %}⏳ Aktive Spule: noch unbekannt{% else %}✅ Aktive Spule laut Moonraker: #{{ spule }}{% endif %}
               {% if states(ki) in ['unknown','unavailable'] or not ki.startswith('ai_task.') %}⚠️ KI-Entität „{{ ki }}“ nicht gefunden – Fotoerkennung nicht verfügbar{% else %}✅ KI für Fotoerkennung: {{ state_attr(ki, 'friendly_name') or ki }}{% endif %}
               {% if states('sensor.pm_druckstatus') in ['unknown','unavailable'] %}❌ Druckeranbindung: sensor.pm_druckstatus liefert keine Daten – Abschnitt 1 im Package prüfen{% else %}✅ Druckeranbindung: Status „{{ states('sensor.pm_druckstatus') }}“{% endif %}
+              {% set tl = states('sensor.pm_druckteile_lager') %}
+              {% if tl == 'aus' %}➖ Teilelager: aus (keine Part-DB-URL){% elif tl in ['unknown','unavailable','fehler'] %}⚠️ Teilelager: {{ state_attr('sensor.pm_druckteile_lager','meldung') or 'noch keine Daten' }}{% else %}✅ Teilelager (Part-DB): {{ tl }} Teile am Lager{% endif %}
               {% set pu = states('sensor.pm_paket_update') %}
               {% if pu == 'aktuell' %}✅ Paket: aktuell (entspricht GitHub){% elif pu == 'Update verfügbar' %}⬆️ Paket: neue Version auf GitHub – unten auf „Paket von GitHub aktualisieren“ tippen{% else %}⚠️ Paket: Versionsprüfung nicht möglich (GitHub nicht erreichbar oder Sensor fehlt){% endif %}
           - type: tile

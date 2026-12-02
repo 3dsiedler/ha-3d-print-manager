@@ -4,6 +4,33 @@ Alle wichtigen Änderungen an diesem Projekt. Format nach [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Neu
+- **Teilelager für gedruckte Teile (Part-DB, optional):** Neuer Reiter *Teilelager*. Fertige Teile werden automatisch in Part-DB eingebucht, getrennt nach *Verkaufslager* (Kunden-/Marktplatz-Aufträge, mit kalkuliertem Verkaufspreis) und *Selbstkostenlager* (interne Aufträge und Drucke ohne Auftrag, mit Selbstkosten). Fehldrucke werden nicht gebucht, ein nachträglich als Fehldruck markierter Druck wird zurückgebucht. Knöpfe „Verkauft“ (mit tatsächlichem Erlös, Gewinn wird protokolliert) und „In Verkauf umbuchen“. Neues Skript `www/system/pm_lager.py`, Protokoll in `/config/print_manager/lager_buchungen.json`.
+- **Aufträge zählen fertige Drucke:** Ein OK-Druck mit der G-Code-Datei eines geplanten Auftrags wird dort gezählt („2/3 gedruckt“). Nach dem letzten Druck wird der Auftrag automatisch erledigt. Die Lagerprüfung rechnet nur noch die offenen Drucke als Filamentbedarf.
+- Neue Helfer: `input_text.pm_partdb_url`, `pm_lager_kunde`, `pm_lager_undo`, `input_number.pm_lager_menge`, `pm_lager_erloes`, `pm_lager_vk`, `input_select.pm_lager_teil`; neuer Sensor `sensor.pm_druckteile_lager`; Skripte `pm_lager_aktion`, `pm_lager_verkauft`, `pm_lager_umbuchen`.
+
+### Geändert
+- **Update per Knopf:** Das Neuladen nach dem Update läuft jetzt im eigenen Skript `pm_neu_laden`. Vorher konnte das Update-Skript hängen bleiben, wenn es sich selbst geändert hatte (danach „Aktion script.pm_aktualisieren nicht gefunden“ bis zum Neustart). Neue `command_line`-Sensoren werden jetzt ebenfalls direkt geladen.
+- „Erledigt“ bei einem Auftrag bucht die Teile ins Teilelager (ohne Part-DB-URL wie bisher nur Status setzen).
+- Update per Knopf holt neue Hilfsskripte jetzt im selben Lauf (zweiter Abruf nach dem Neuladen).
+
+### Behoben
+- **Teilelager nach HA-Neustart „aus“:** Der Lagersensor lief beim Start, bevor die Part-DB-Adresse geladen war, und zeigte bis zu 15 Minuten „aus“. Neue Automation `pm_lager_nach_start` liest das Lager 20 Sekunden nach dem Start und nach jeder Änderung der Part-DB-Adresse neu.
+- **Neuer Druck ohne Bild und nicht in der Kalkulation:** Warteschlange und G-Code-Liste wurden nur alle 5 Minuten abgerufen. Ein frisch hochgeladener und gleich gestarteter Druck fehlte deshalb bis zu 5 Minuten lang (kein Vorschaubild, nicht im G-Code-Dropdown). Neue Automation `pm_warteschlange_sofort` aktualisiert beides beim Druckstart und beim Dateiwechsel sofort.
+
+### Neu
+- **Teile je Druck:** Neues Feld `input_number.pm_kalk_teile_pro_druck` für mehrere gleiche Teile auf einer Druckplatte. Gewicht und Druckzeit gelten weiter für den ganzen Druck. Die Kalkulation zeigt Stückzahl, Selbstkosten und Preis je Stück. Gespeicherte Aufträge enthalten `teile_pro_druck`, `stueck_gesamt`, `kosten.selbstkosten_stueck` und `kosten.preis_stueck`.
+
+### Neu
+- **Kalkulation erweitert:** Neue Felder „Stützen & Brim je Druck“ (zählt zum Material und zur Lagerprüfung), „Verpackung & Versand“ und „Vertriebsweg“ (Direktverkauf oder Marktplatz).
+- **Ausschuss-Puffer:** Neuer Satz in Prozent auf die Druckkosten (Material, Strom, Maschine). Standard 0 % = wie bisher.
+- **Marktplatz-Gebühr:** Neuer Satz (Startwert 14 %). Bei Vertriebsweg „Marktplatz“ wird der Preis so berechnet, dass nach Abzug der Gebühr der Netto-Erlös bleibt.
+- **Kennzahlen im Ergebnis:** Druckkosten gesamt, je Gramm und je Druckstunde.
+- Gespeicherte Aufträge enthalten zusätzlich `ausschuss`, `verpackung`, `gebuehr`, `stuetzen_g_gesamt` und `vertrieb`. Ältere Aufträge werden weiter korrekt angezeigt.
+
+### Dashboard
+- Reiter *Aufträge*: Feld „Stützen & Brim“, neuer Block „Verkauf“, neue Sätze „Ausschuss-Puffer“ und „Marktplatz-Gebühr“, neue Ergebnis-Karte. Dashboard-Datei neu einfügen oder die drei Karten von Hand übernehmen.
+
 ## [0.1.5-beta] – 2026-11-23
 
 ### Neu
