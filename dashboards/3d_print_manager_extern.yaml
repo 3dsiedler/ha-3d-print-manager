@@ -2,7 +2,7 @@
 #
 # Gedacht für einen Nicht-Admin-Benutzer. Enthält keine Eingabefelder, Knöpfe
 # oder Schalter: K2 Pro, Drucker (laufender Druck, Warteschlange, letzte Drucke)
-# und geplante Aufträge mit Kosten. Die Karten sind aus dem Haupt-Dashboard
+# geplante Aufträge mit Kosten und Udos Kalkulationssätze zur Orientierung. Die Karten sind aus dem Haupt-Dashboard
 # (dashboards/3d_print_manager.yaml) übernommen und müssen dort mitgepflegt werden.
 #
 # HINWEIS: Home Assistant kann Dashboards nicht pro Benutzer sperren. Ein
@@ -353,3 +353,32 @@ views:
 
         <small>Aufgebraucht, ohne Bedarf (nicht auf der Liste): {{ ns.leer | join(', ') }}</small>
         {%- endif %}
+- title: Kalkulation
+  path: kalkulation
+  icon: mdi:calculator-variant
+  type: sections
+  max_columns: 2
+  sections:
+  - type: grid
+    cards:
+    - type: heading
+      heading: Kalkulation (Orientierung)
+      icon: mdi:calculator-variant
+    - type: markdown
+      content: |-
+        {%- macro z(x, n=2) -%}{{ ('%.' ~ n ~ 'f') | format(x | float(0)) | replace('.', ',') }}{%- endmacro -%}
+        **Orientierung: So kalkuliert Udo** <small>(nur zum Vergleich, hier lässt sich nichts ändern)</small>
+
+        | Baustein | Wert | Hinweis |
+        |---|--:|---|
+        | Filament (Fallback) | {{ z(states('input_number.pm_filamentpreis')) }} €/kg | gilt, wenn die aktive Spule keinen Preis hat |
+        | Strompreis | {{ z(states('sensor.pm_strompreis'), 4) }} €/kWh | |
+        | Energie je Druckstunde | {{ z(states('input_number.pm_energie_pro_druckstunde'), 3) }} kWh/h | |
+        | Maschinenstundensatz | {{ z(states('input_number.pm_maschinenstundensatz')) }} €/h | |
+        | Lohn (Rüsten, Nacharbeit) | {{ z(states('input_number.pm_lohnstundensatz')) }} €/h | |
+        | Konstruktion | {{ z(states('input_number.pm_konstruktionsstundensatz')) }} €/h | |
+        | Ausschuss-Puffer | {{ z(states('input_number.pm_ausschuss_puffer'), 1) }} % | auf Material, Strom, Maschine |
+        | Gewinnaufschlag | {{ z(states('input_number.pm_gewinnaufschlag'), 1) }} % | |
+        | Marktplatz-Gebühr | {{ z(states('input_number.pm_marktplatz_gebuehr'), 1) }} % | nur bei Vertriebsweg Marktplatz |
+
+        <small>Jeder hat andere Voraussetzungen (Anzahl Drucker, Strom pauschal oder gemessen). Die Werte sind eine Orientierung, keine Vorgabe.</small>

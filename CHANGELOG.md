@@ -5,7 +5,7 @@ Alle wichtigen Änderungen an diesem Projekt. Format nach [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Neu
-- **Dashboard für externe Person (nur Ansicht):** Neue Datei `dashboards/3d_print_manager_extern.yaml` mit den Reitern K2 Pro, Drucker (laufender Druck, Warteschlange, letzte Drucke) und Aufträge (geplante Aufträge, Bestellliste). Keine Eingabefelder, Knöpfe oder Schalter. Für einen Nicht-Admin-Benutzer gedacht; Home Assistant sperrt andere Dashboards dadurch nicht.
+- **Dashboard für externe Person (nur Ansicht):** Neue Datei `dashboards/3d_print_manager_extern.yaml` mit den Reitern K2 Pro, Drucker (laufender Druck, Warteschlange, letzte Drucke) und Aufträge (geplante Aufträge, Bestellliste); dazu ein Reiter Kalkulation mit den Sätzen zur Orientierung. Keine Eingabefelder, Knöpfe oder Schalter. Für einen Nicht-Admin-Benutzer gedacht; Home Assistant sperrt andere Dashboards dadurch nicht.
 - **K2 Pro: Kamera als Standbild** (alle 10 s) statt Live-Stream, weil der Tunnel für den Stream zu wenig Bandbreite hat.
 - **K2 Pro: Licht-Knopf** neben der Live-Kamera. Einzige Steuerung im sonst nur lesenden Reiter, damit die Kamera im Dunkeln ein Bild zeigt.
 - **Ansicht „K2 Pro“ (nur lesend):** Neuer Reiter für einen zweiten Drucker über die Creality-WebSocket-Integration (Beispiel: Sebastians K2 Pro über einen Tunnel). Zeigt Status, Datei, Fortschritt, Lauf- und Restzeit, Layer, Material, Düse/Bett/Kammer, Druckvorschau, Live-Kamera und die CFS-Slots. Steht der Tunnel nicht, erscheint stattdessen der Hinweis „Tunnel aus“. Keine Steuerknöpfe. Präfix und Tunnel-Sensor sind im Dashboard als ANPASSEN markiert.
