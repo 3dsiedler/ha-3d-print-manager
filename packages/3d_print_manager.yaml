@@ -1399,6 +1399,10 @@ shell_command:
     print("ok")
     ' {{ aktion }} "{{ wert }}"
 
+  # Kalkulation eines Auftrags als Bild + PDF nach /media/print_manager/auftraege
+  pm_auftrag_bild: |-
+    python3 -I /config/www/system/pm_auftrag_bild.py "{{ id }}"
+
   # Rollen in Spoolman einbuchen (legt Hersteller/Sorte bei Bedarf an)
   pm_spule_einbuchen: |-
     python3 -I /config/www/system/pm_einbuchen.py "{{ states('input_text.pm_spoolman_api') }}" "{{ daten }}"
@@ -1409,7 +1413,7 @@ shell_command:
     import os, shutil, urllib.request as u
     Z = "/config/packages/3d_print_manager.yaml"
     RAW = "https://raw.githubusercontent.com/3dsiedler/ha-3d-print-manager/main/"
-    SKRIPTE = ["pm_einbuchen.py", "pm_ofd.py", "pm_lager.py"]
+    SKRIPTE = ["pm_einbuchen.py", "pm_ofd.py", "pm_lager.py", "pm_auftrag_bild.py"]
     def holen(pfad):
         return u.urlopen(RAW + pfad, timeout=30).read()
     try:
@@ -1609,6 +1613,13 @@ script:
                 'teile_pro_druck': tpd, 'stueck_gesamt': stueck,
                 'gewicht_g_gesamt': g_ges, 'stuetzen_g_gesamt': g_stuetzen, 'druckzeit_h_gesamt': h_ges,
                 'vertrieb': 'Marktplatz' if marktplatz else 'Direktverkauf',
+                'grundlage': {'preis_kg': preis_kg | float(0), 'kwh_h': states('input_number.pm_energie_pro_druckstunde') | float(0),
+                              'strompreis': states('sensor.pm_strompreis') | float(0),
+                              'maschine_satz': states('input_number.pm_maschinenstundensatz') | float(0),
+                              'ausschuss_pct': states('input_number.pm_ausschuss_puffer') | float(0),
+                              'ruesten_min': states('input_number.pm_kalk_ruestzeit') | float(0),
+                              'nacharbeit_min': states('input_number.pm_kalk_nacharbeit') | float(0),
+                              'konstruktion_h': states('input_number.pm_kalk_konstruktion') | float(0)},
                 'kosten': {'material': k_material, 'strom': k_strom, 'maschine': k_maschine, 'ausschuss': k_ausschuss,
                            'ruesten': k_ruesten, 'lohn': k_lohn, 'konstruktion': k_konstruktion, 'verpackung': k_verpackung,
                            'selbstkosten': selbstkosten, 'aufschlag': aufschlag, 'gebuehr': gebuehr,
@@ -1673,6 +1684,39 @@ script:
       - action: homeassistant.update_entity
         target:
           entity_id: sensor.pm_kalkulationsdaten
+
+  pm_auftrag_bild:
+    alias: "PM Auftrag als Bild/PDF"
+    icon: mdi:file-image-outline
+    description: "Erzeugt für den ausgewählten Auftrag die Kalkulationstabelle als PNG und PDF unter Medien > My media > print_manager > auftraege."
+    mode: single
+    sequence:
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: input_select.pm_auftrag_auswahl
+            state: "– bitte wählen –"
+      - action: shell_command.pm_auftrag_bild
+        data:
+          id: "{{ states('input_select.pm_auftrag_auswahl').split(' | ')[0] }}"
+        response_variable: res
+        continue_on_error: true
+      - variables:
+          erg: >-
+            {%- set out = (res.stdout | default('') | trim) if res is defined and res is mapping else '' -%}
+            {%- if out.startswith('{') -%}{{ out | from_json }}
+            {%- else -%}{{ {'ok': false, 'fehler': 'Keine Antwort vom Skript ' ~ ((res.stderr | default('')) if res is defined and res is mapping else '')[:200]} }}
+            {%- endif -%}
+      - action: persistent_notification.create
+        data:
+          notification_id: pm_auftrag_bild
+          title: "{{ '🖼️ Auftrag als Bild/PDF' if erg.ok else '⚠️ Bild/PDF fehlgeschlagen' }}"
+          message: >-
+            {%- if erg.ok -%}
+            **{{ erg.name }}** (.png und .pdf) liegt unter
+            [Medien](/media-browser/browser) › My media › print_manager › auftraege.
+            Dort öffnen, dann herunterladen oder Rechtsklick › Bild kopieren (z. B. für WhatsApp).
+            {%- else -%}{{ erg.fehler }}{%- endif %}
 
   pm_lager_aktion:
     alias: "PM Lager Aktion (Part-DB)"

@@ -602,7 +602,17 @@ views:
               data:
                 status: erledigt
             grid_options:
-              columns: 6
+              columns: 4
+              rows: 1
+          - type: button
+            name: Bild/PDF
+            icon: mdi:file-image-outline
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: script.pm_auftrag_bild
+            grid_options:
+              columns: 4
               rows: 1
           - type: button
             name: Löschen
@@ -616,7 +626,7 @@ views:
               confirmation:
                 text: Ausgewählten Auftrag endgültig löschen?
             grid_options:
-              columns: 6
+              columns: 4
               rows: 1
           - type: heading
             heading: Bestellliste
