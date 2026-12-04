@@ -381,7 +381,8 @@ views:
   # K2 Pro (Sebastian) – nur lesend, über den Tunnel zu Sebastian.
   # ANPASSEN: Präfix "ext_sebastian_k2pro_ada1_" (Creality-WebSocket-Integration)
   # und den Tunnel-Sensor binary_sensor.tunnel_sebastian_rosa. Die Steuer-
-  # Entitäten (Pause/Stop/Temperaturen/Lüfter/Licht) sind bewusst nicht drin.
+  # Entitäten (Pause/Stop/Temperaturen/Lüfter) sind bewusst nicht drin; einzige
+  # Ausnahme ist das Licht, damit die Kamera im Dunkeln etwas zeigt.
   - title: K2 Pro
     path: k2-pro
     icon: mdi:printer-3d
@@ -489,6 +490,12 @@ views:
             fit_mode: cover
             show_name: true
             show_state: false
+          - type: tile
+            entity: light.ext_sebastian_k2pro_ada1_light
+            name: Licht im Drucker
+            icon: mdi:lightbulb
+            tap_action:
+              action: toggle
       - type: grid
         visibility:
           - condition: state
