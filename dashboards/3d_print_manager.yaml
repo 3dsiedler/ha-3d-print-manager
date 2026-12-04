@@ -485,8 +485,10 @@ views:
             show_state: false
           - type: picture-entity
             entity: camera.ext_sebastian_k2pro_ada1_printer_camera
-            name: Live-Kamera
-            camera_view: live
+            # Standbild statt Live-Stream: der Tunnel zu Sebastian hat zu wenig
+            # Bandbreite, der Live-Stream zerfällt dort in grüne Blöcke.
+            name: Kamera (Standbild, alle 10 s)
+            camera_view: auto
             fit_mode: cover
             show_name: true
             show_state: false
