@@ -1,0 +1,540 @@
+# 3D Print Manager – Dashboard für externe Person (v0.2)
+#
+# Gedacht für einen Nicht-Admin-Benutzer. Reiter:
+#   K2 Pro      zweiter Drucker (nur Ansicht)
+#   Drucker     laufender Druck, Warteschlange, letzte Drucke (nur Ansicht)
+#   Aufträge    geplante Aufträge mit Kosten, Bestellliste (nur Ansicht)
+#   Kalkulation eigene Kalkulation mit eigenen Eingabefeldern und Sätzen
+#               (`pm_ex_*`, getrennt von der Kalkulation im Haupt-Dashboard),
+#               dazu die Sätze des Haupt-Benutzers zum Vergleich
+#
+# Die Karten sind aus dem Haupt-Dashboard (dashboards/3d_print_manager.yaml)
+# übernommen und müssen dort mitgepflegt werden. Die Helfer `pm_ex_*` kommen aus
+# packages/3d_print_manager.yaml.
+#
+# HINWEIS: Home Assistant kann Dashboards nicht pro Benutzer sperren. Ein
+# Nicht-Admin kann andere Dashboards und Entitäten trotzdem erreichen; diese
+# Ansicht blendet nur aus, was er nicht bedienen soll.
+#
+# Import: Einstellungen → Dashboards → Dashboard hinzufügen, Raw-Konfigurationseditor.
+
+title: 3D-Druck (Sebastian)
+views:
+- title: K2 Pro
+  path: k2-pro
+  icon: mdi:printer-3d
+  type: sections
+  max_columns: 3
+  sections:
+  - type: grid
+    cards:
+    - type: heading
+      heading: K2 Pro (Sebastian)
+      icon: mdi:printer-3d
+      badges:
+      - type: entity
+        entity: binary_sensor.tunnel_sebastian_rosa
+        show_state: true
+        show_icon: true
+    - type: markdown
+      visibility:
+      - condition: state
+        entity: binary_sensor.tunnel_sebastian_rosa
+        state_not: 'on'
+      content: |-
+        ### ⚠️ Tunnel aus
+        Der Tunnel zu Sebastian steht gerade nicht. Der K2 Pro ist nicht erreichbar, deshalb werden hier keine aktuellen Werte angezeigt.
+    - type: markdown
+      visibility:
+      - condition: state
+        entity: binary_sensor.tunnel_sebastian_rosa
+        state: 'on'
+      content: |-
+        {%- set p = 'sensor.ext_sebastian_k2pro_ada1_' -%}
+        {%- set st = states(p ~ 'print_status') -%}
+        {%- set namen = {'printing':'🖨️ druckt','completed':'✅ fertig','paused':'⏸️ pausiert','stopped':'⏹️ abgebrochen','error':'⚠️ Fehler','idle':'💤 bereit','processing':'⚙️ bereitet vor','self-testing':'🔧 Selbsttest','off':'⭘ aus','unavailable':'⭘ nicht erreichbar','unknown':'❔ unbekannt'} -%}
+        {%- set datei = (state_attr(p ~ 'print_status','file') or '').split('/')[-1] | replace('.gcode','') -%}
+        {%- set links = states(p ~ 'print_time_left') | int(0) -%}
+        {%- set lauf = states(p ~ 'print_job_time') | int(0) -%}
+        {%- set fehler = state_attr(p ~ 'print_status','err') or {} -%}
+        ### {{ namen.get(st, st) }}
+
+        {% if datei %}**Datei:** {{ datei }}{% else %}*keine Datei*{% endif %}
+
+        | | |
+        |---|---|
+        | Fortschritt | **{{ states(p ~ 'print_progress') | int(0) }} %** |
+        | Laufzeit | {{ lauf // 3600 }} h {{ '%02d' | format((lauf % 3600) // 60) }} min |
+        | Restzeit | {% if st == 'printing' or st == 'paused' %}{{ links // 3600 }} h {{ '%02d' | format((links % 3600) // 60) }} min · fertig ca. {{ (now() + timedelta(seconds=links)).strftime('%H:%M') }}{% else %}–{% endif %} |
+        | Layer | {% if states(p ~ 'total_layers') | int(0) > 0 %}{{ states(p ~ 'working_layer') }} / {{ states(p ~ 'total_layers') }}{% else %}–{% endif %} |
+        | Material | {{ (states(p ~ 'used_material_length') | float(0) / 100) | round(1) | string | replace('.', ',') }} m verbraucht · erwartet {{ states(p ~ 'expected_material_weight') | float(0) | round(0) | int }} g |
+        | Speed / Flow | {{ states(p ~ 'print_speed') }} % / {{ states(p ~ 'flow_rate') }} % |
+        {%- if fehler.get('errcode', 0) | int(0) != 0 %}
+
+        ⚠️ **Fehler {{ fehler.errcode }}:** {{ fehler.value }}
+        {%- endif %}
+    - type: tile
+      entity: sensor.ext_sebastian_k2pro_ada1_nozzle_temperature
+      name: Düse
+      icon: mdi:printer-3d-nozzle-heat
+      grid_options:
+        columns: 4
+      visibility:
+      - condition: state
+        entity: binary_sensor.tunnel_sebastian_rosa
+        state: 'on'
+    - type: tile
+      entity: sensor.ext_sebastian_k2pro_ada1_bed_temperature
+      name: Bett
+      icon: mdi:radiator
+      grid_options:
+        columns: 4
+      visibility:
+      - condition: state
+        entity: binary_sensor.tunnel_sebastian_rosa
+        state: 'on'
+    - type: tile
+      entity: sensor.ext_sebastian_k2pro_ada1_chamber_temperature
+      name: Kammer
+      icon: mdi:thermometer
+      grid_options:
+        columns: 4
+      visibility:
+      - condition: state
+        entity: binary_sensor.tunnel_sebastian_rosa
+        state: 'on'
+  - type: grid
+    visibility:
+    - condition: state
+      entity: binary_sensor.tunnel_sebastian_rosa
+      state: 'on'
+    cards:
+    - type: heading
+      heading: Bild
+      icon: mdi:camera
+    - type: picture-entity
+      entity: image.ext_sebastian_k2pro_ada1_current_print_preview
+      name: Druckvorschau
+      fit_mode: contain
+      show_name: true
+      show_state: false
+    - type: picture-entity
+      entity: camera.ext_sebastian_k2pro_ada1_printer_camera
+      name: Kamera (Standbild, alle 10 s)
+      camera_view: auto
+      fit_mode: cover
+      show_name: true
+      show_state: false
+  - type: grid
+    visibility:
+    - condition: state
+      entity: binary_sensor.tunnel_sebastian_rosa
+      state: 'on'
+    cards:
+    - type: heading
+      heading: Filament (CFS)
+      icon: mdi:printer-3d-nozzle-outline
+    - type: markdown
+      content: |-
+        {%- set p = 'sensor.ext_sebastian_k2pro_ada1_' -%}
+        {%- set aktiv = states(p ~ 'active_filament_slot') -%}
+        {% if aktiv not in ['unknown','unavailable',''] %}**Aktiver Slot:** {{ aktiv }}
+
+        {% endif %}Box 1: {{ states(p ~ 'cfs_box_1_temperature') | float(0) | round(0) | int }} °C · {{ states(p ~ 'cfs_box_1_humidity') | float(0) | round(0) | int }} % Luftfeuchte
+
+        | Slot | Material | Farbe |
+        |---|---|---|
+        {%- for i in range(1, 5) %}
+        {%- set m = states(p ~ 'cfs_box_1_slot_' ~ i ~ '_filament') -%}
+        {%- set c = states(p ~ 'cfs_box_1_slot_' ~ i ~ '_color') %}
+        | {{ i }} | {{ m if m not in ['unknown','unavailable',''] else '— leer —' }} | {% if c.startswith('#') %}<font color="{{ c }}">⬤</font> {{ c }}{% endif %} |
+        {%- endfor %}
+        {%- set m = states(p ~ 'cfs_external_filament') -%}
+        {%- set c = states(p ~ 'cfs_external_color') %}
+        | extern | {{ m if m not in ['unknown','unavailable',''] else '— leer —' }} | {% if c.startswith('#') %}<font color="{{ c }}">⬤</font> {{ c }}{% endif %} |
+
+        <small>Die Restmenge der CFS ist nicht zuverlässig (zeigt immer 100 %) und wird deshalb nicht angezeigt.</small>
+- title: Drucker
+  path: drucker
+  icon: mdi:printer-3d-nozzle
+  type: sections
+  max_columns: 3
+  sections:
+  - type: grid
+    cards:
+    - type: heading
+      heading: Aktueller Druck (SV08)
+      icon: mdi:printer-3d
+    - type: entities
+      show_header_toggle: false
+      state_color: false
+      grid_options:
+        columns: 9
+        rows: auto
+      visibility:
+      - condition: state
+        entity: sensor.pm_druckstatus
+        state:
+        - printing
+        - paused
+      entities:
+      - entity: sensor.pm_fortschritt
+        name: Fortschritt
+      - entity: sensor.pm_druckende
+        name: Voraussichtliches Ende
+        format: time
+      - entity: sensor.pm_restzeit
+        name: Restzeit
+      - entity: sensor.pm_schicht
+        name: Schicht
+      - entity: sensor.pm_schichten_gesamt
+        name: Schichten gesamt
+    - type: markdown
+      visibility:
+      - condition: state
+        entity: sensor.pm_druckstatus
+        state:
+        - printing
+        - paused
+      content: |-
+        {%- macro eur(x) -%}{{ ('%.2f' | format(x)) | replace('.', ',') }} €{%- endmacro -%}
+        {%- set j = (state_attr('sensor.pm_druckhistorie','jobs') or []) | selectattr('status','eq','in_progress') | list | first | default(none) -%}
+        {%- if not j or not j.metadata -%}
+        <small>Keine Auftragsdaten verfügbar.</small>
+        {%- else -%}
+        {%- set m = j.metadata -%}
+        {%- set g = m.filament_weight_total | float(0) -%}
+        {%- set meter = m.filament_total | float(0) / 1000 -%}
+        {%- set s = m.estimated_time | float(0) -%}
+        {%- set h = s / 3600 -%}
+        {%- set pkg = states('sensor.pm_aktive_spule_preis_pro_kg') | float(0) -%}
+        {%- set pkg = pkg if pkg > 0 else states('input_number.pm_filamentpreis') | float(0) -%}
+        {%- set fk = g / 1000 * pkg -%}
+        {%- set sk = h * states('input_number.pm_energie_pro_druckstunde') | float(0) * states('sensor.pm_strompreis') | float(0) -%}
+        {%- set start = j.start_time | float(0) -%}
+        {%- macro dauer(x) -%}{%- set d = x // 86400 -%}{{ (d | int ~ 'd ') if d > 0 }}{{ ((x % 86400) // 3600) | int }}h {{ '%02d' | format(((x % 3600) // 60) | int) }}m{%- endmacro -%}
+        **📋 Gesamtschätzung beim Start** <small>({{ m.slicer }} {{ m.slicer_version }} · {{ j.filename.split('/')[-1] | replace('.gcode','') }})</small>
+
+        | | |
+        |---|--:|
+        | Gesamtfilament | **{{ '%.2f' | format(meter) | replace('.', ',') }} m · {{ '%.2f' | format(g) | replace('.', ',') }} g** |
+        | Geschätzte Kosten | **{{ eur(fk + sk) }}** <small>(Filament {{ eur(fk) }} + Strom {{ eur(sk) }})</small> |
+        | Druckzeit | **{{ dauer(s) }}** |
+        | Start | {{ start | timestamp_custom('%d.%m. %H:%M') }} Uhr · fertig ca. {{ (start + s) | timestamp_custom('%H:%M') }} Uhr |
+        | Schichten | {{ m.layer_count }} à {{ m.layer_height }} mm · Höhe {{ m.object_height }} mm |
+        | Material | {{ m.filament_type }} · Düse {{ m.nozzle_diameter }} mm · {{ m.first_layer_extr_temp | int }} °C / Bett {{ m.first_layer_bed_temp | int }} °C |
+        {%- endif %}
+    - type: picture-entity
+      entity: camera.sovol_sv08_thumbnail
+      name: Druckvorschau
+      camera_view: auto
+      fit_mode: contain
+      show_name: true
+      show_state: false
+    - type: entities
+      show_header_toggle: false
+      entities:
+      - entity: sensor.pm_dateiname
+        name: Datei
+      - entity: sensor.pm_druckstatus
+        name: Status
+      - entity: sensor.pm_fortschritt
+        name: Fortschritt
+      - entity: sensor.pm_filament_aktueller_druck
+        name: Filament
+      - entity: sensor.pm_filamentkosten_aktueller_druck
+        name: Filamentkosten
+      - entity: sensor.pm_stromkosten_aktueller_druck
+        name: Stromkosten
+      - entity: sensor.pm_druckkosten_aktueller_druck
+        name: Kosten gesamt
+  - type: grid
+    cards:
+    - type: heading
+      heading: Noch zu drucken
+      icon: mdi:tray-full
+    - type: markdown
+      content: |-
+        {%- set l = state_attr('sensor.pm_druckwarteschlange','dateien') or [] -%}
+        {%- set tage = states('input_number.pm_tage_warteschlange') | int(5) -%}
+        {%- set fehler = state_attr('sensor.pm_druckwarteschlange','fehler') -%}
+        {%- if fehler %}⚠️ Moonraker/Spoolman nicht erreichbar: {{ fehler }}
+        {%- elif l | length == 0 %}✅ Alles aus den letzten {{ tage }} Tagen ist gedruckt.
+        {%- else -%}
+        {%- set icons = {'offen':'⏳','in_progress':'🖨️','cancelled':'❌','error':'⚠️','klippy_shutdown':'⚠️','klippy_disconnect':'⚠️','interrupted':'⚠️','unterbrochen':'⚠️'} -%}
+        {%- set namen = {'offen':'noch nicht gestartet','in_progress':'druckt gerade','cancelled':'abgebrochen','error':'Fehler','klippy_shutdown':'Fehler','klippy_disconnect':'Fehler','interrupted':'unterbrochen','unterbrochen':'unterbrochen'} -%}
+        <small>Letzte {{ tage }} Tage · Aktive Spule: {{ state_attr('sensor.pm_druckwarteschlange','aktive_spule') }}</small>
+        <table>
+        {%- for f in l %}
+        {%- set d = f.dauer_s | int(0) %}
+        <tr><td>{% if f.bild %}<img src="/local/print_manager/thumbs/{{ f.bild | replace(' ','%20') }}" width="56">{% endif %}</td>
+        <td><b>{{ f.datei }}</b><br>{{ icons.get(f.status,'•') }} {{ namen.get(f.status, f.status) }}{% if f.versuche > 1 %} ({{ f.versuche }} Versuche){% endif %} · {{ d // 3600 }}h {{ '%02d' | format((d % 3600) // 60) }}m · {{ f.gewicht_g }} g {{ f.slicer_hersteller }} {{ f.material }}<br><small>{{ (f.pruefung or []) | join('<br>') }}<br>hochgeladen {{ f.hochgeladen | timestamp_custom('%d.%m. %H:%M') }}</small></td></tr>
+        {%- endfor %}
+        </table>
+        {%- set offen = l | rejectattr('status','eq','in_progress') | list %}
+        {%- if offen %}
+
+        **Noch offen:** {{ offen | length }} Datei(en) · {{ (offen | sum(attribute='dauer_s')) // 3600 }}h {{ '%02d' | format(((offen | sum(attribute='dauer_s')) % 3600) // 60) }}m · {{ (offen | sum(attribute='gewicht_g')) | round(0) | int }} g{% set w = state_attr('sensor.pm_druckwarteschlange','wechsel') | int(0) %}{% if w %} · 🧺 {{ w }}× Spule holen/wechseln{% else %} · 👍 kein Spulenwechsel nötig{% endif %}
+        {%- endif %}
+        {%- endif %}
+    - type: heading
+      heading: Letzte Drucke
+      icon: mdi:history
+    - type: markdown
+      content: |-
+        {%- set icons = {'completed':'✅','cancelled':'❌','error':'⚠️','in_progress':'🖨️','klippy_shutdown':'⚠️','klippy_disconnect':'⚠️','interrupted':'⚠️'} -%}
+        <table>
+        {%- for j in (state_attr('sensor.pm_druckhistorie','jobs') or []) %}
+        {%- set t = (j.metadata.thumbnails if j.metadata and j.metadata.thumbnails else []) | selectattr('width','eq',300) | list -%}
+        {%- set d = j.total_duration | int(0) %}
+        <tr><td>{% if t %}<img src="/local/print_manager/thumbs/{{ t[0].relative_path.split('/')[-1] | replace(' ','%20') }}" width="56">{% endif %}</td>
+        <td><b>{{ j.filename.split('/')[-1] | replace('.gcode','') }}</b><br>{{ icons.get(j.status,'•') }} {{ j.start_time | timestamp_custom('%d.%m. %H:%M') }} · {% if j.status == 'in_progress' %}läuft gerade{% else %}{{ d // 3600 }}h {{ '%02d' | format((d % 3600) // 60) }}m · {{ ((j.filament_used or 0) / 1000) | round(1) }} m{% endif %}</td></tr>
+        {%- endfor %}
+        </table>
+- title: Aufträge
+  path: auftraege
+  icon: mdi:clipboard-text-outline
+  type: sections
+  max_columns: 3
+  sections:
+  - type: grid
+    cards:
+    - type: heading
+      heading: Geplante Aufträge
+      icon: mdi:clipboard-text-outline
+    - type: markdown
+      content: |-
+        {%- set aa = state_attr('sensor.pm_kalkulationsdaten','auftraege') or [] -%}
+        {%- set gp = aa | selectattr('status','eq','geplant') | sort(attribute='erstellt') | list -%}
+        {%- if not gp %}Keine geplanten Aufträge.
+        {%- else %}
+        {%- for a in gp %}
+        **{{ '🏠 Intern' if a.intern else '👤 ' ~ (a.kunde or '?') }} – {{ a.bezeichnung or a.datei or 'Auftrag' }}** <small>({{ a.erstellt | timestamp_custom('%d.%m.%Y') }})</small><br>
+        {{ a.filament }} · {{ a.anzahl }}×{{ (' à ' ~ a.teile_pro_druck ~ ' = ' ~ a.stueck_gesamt ~ ' Stück') if a.teile_pro_druck | default(1) > 1 else '' }} · {{ a.gewicht_g_gesamt }} g · {{ a.druckzeit_h_gesamt }} h{{ (' · ✅ ' ~ a.drucke_fertig ~ '/' ~ a.anzahl ~ ' gedruckt') if a.drucke_fertig | default(0) > 0 }}<br>
+        {% if a.datei and a.bezeichnung %}<small>📄 G-Code: {{ a.datei.split('/')[-1] }}</small><br>{% endif %}
+        {{ a.lager | default('…') }}<br>
+        <small>Material {{ '%.2f' | format(a.kosten.material) }} · Strom {{ '%.2f' | format(a.kosten.strom) }} · Maschine {{ '%.2f' | format(a.kosten.maschine) }} · Rüsten {{ '%.2f' | format(a.kosten.ruesten) }} · Lohn {{ '%.2f' | format(a.kosten.lohn) }} · Konstruktion {{ '%.2f' | format(a.kosten.konstruktion) }}{% if a.kosten.ausschuss | default(0) %} · Ausschuss {{ '%.2f' | format(a.kosten.ausschuss) }}{% endif %}{% if a.kosten.verpackung | default(0) %} · Verpackung {{ '%.2f' | format(a.kosten.verpackung) }}{% endif %} → Selbstkosten {{ '%.2f' | format(a.kosten.selbstkosten) }} €</small><br>
+        💶 **{{ '%.2f' | format(a.kosten.preis) }} €**{{ (' · ' ~ '%.2f' | format(a.kosten.preis_stueck) ~ ' € je Stück') if a.stueck_gesamt | default(1) > 1 else '' }}{{ ' (intern, ohne Aufschlag)' if a.intern }}{{ (' (Marktplatz, inkl. ' ~ '%.2f' | format(a.kosten.gebuehr) ~ ' € Gebühr)') if a.kosten.gebuehr | default(0) }}
+        {%- endfor %}
+
+        ---
+        **Summe geplant:** {{ gp | length }} Aufträge · {{ gp | sum(attribute='druckzeit_h_gesamt') | round(1) }} h Druckzeit · {{ gp | sum(attribute='gewicht_g_gesamt') | round(0) | int }} g · {{ '%.2f' | format(gp | map(attribute='kosten') | sum(attribute='preis')) }} €
+        {%- endif %}
+        {%- set er = aa | selectattr('status','eq','erledigt') | list %}
+        {%- if er %}
+
+        <small>Zuletzt erledigt: {% for a in er[:5] %}{{ ('Intern' if a.intern else a.kunde) ~ ' – ' ~ (a.bezeichnung or a.datei) }}{{ ', ' if not loop.last }}{% endfor %}</small>
+        {%- endif %}
+    - type: heading
+      heading: Bestellliste
+      icon: mdi:cart-outline
+    - type: markdown
+      content: |-
+        {%- set fl = state_attr('sensor.pm_kalkulationsdaten','filamente') or [] -%}
+        {%- set mind = states('input_number.pm_mindestbestand_je_sorte') | float(0) -%}
+        {%- set ns = namespace(z=[], leer=[]) -%}
+        {%- for f in fl | sort(attribute='hersteller,name') -%}
+        {%- set frei = f.frei_nach_auftraegen_g -%}
+        {%- if (f.spulen > 0 or f.bedarf_auftraege_g > 0) and frei < mind -%}
+        {%- set ns.z = ns.z + [f] -%}
+        {%- elif f.spulen == 0 and f.bedarf_auftraege_g == 0 -%}
+        {%- set ns.leer = ns.leer + [f.hersteller ~ ' ' ~ f.name] -%}
+        {%- endif -%}
+        {%- endfor -%}
+        {%- if not ns.z %}✅ Nichts zu bestellen – alle genutzten Sorten liegen über {{ mind | int }} g (nach laufenden Drucken und geplanten Aufträgen).
+        {%- else %}
+        | Sorte | frei | Grund | Bestellen | Vorschlag |
+        |---|--:|---|---|---|
+        {%- for f in ns.z %}
+        {%- set fehlt = mind - f.frei_nach_auftraegen_g %}
+        {%- set vs = ([f] + f.alternativen) | selectattr('preis_kg') | sort(attribute='preis_kg') | list %}
+        {%- set bev = (states('input_text.pm_haendler_bevorzugt') | lower | replace(', ', ',')).split(',') | reject('eq', '') | list %}
+        {%- set vb = vs | selectattr('label', 'search', '(?i)(' ~ (bev | join('|')) ~ ')') | list if bev else [] %}
+        {%- set v1 = vb[0] if vb else (vs[0] if vs else none) %}
+        | {{ f.hersteller }} {{ f.name }} ({{ f.material }}) | {{ f.frei_nach_auftraegen_g }} g | {{ '📋 Auftrag' if f.frei_nach_auftraegen_g < 0 else '📉 Mindestbestand' }} | **{{ (fehlt / f.rollengewicht) | round(0, 'ceil') | int }}× {{ (f.rollengewicht / 1000) | round(2) }} kg** | {% if v1 %}{{ v1.label }} ({{ '%.2f' | format(v1.preis_kg) }} €/kg){% if vb %} ⭐{% endif %}{% else %}–{% endif %} |
+        {%- endfor %}
+
+        <small>⭐ = Vorschlag bei einem bevorzugten Händler/Hersteller ({{ states('input_text.pm_haendler_bevorzugt') }}) – sonst die günstigste Sorte.</small>
+        {%- endif %}
+        {%- if ns.leer %}
+
+        <small>Aufgebraucht, ohne Bedarf (nicht auf der Liste): {{ ns.leer | join(', ') }}</small>
+        {%- endif %}
+- title: Kalkulation
+  path: kalkulation
+  icon: mdi:calculator-variant
+  type: sections
+  max_columns: 3
+  sections:
+  - type: grid
+    cards:
+    - type: heading
+      heading: Auftrag
+      icon: mdi:clipboard-text-outline
+    - type: entities
+      show_header_toggle: false
+      entities:
+      - entity: input_text.pm_ex_bezeichnung
+        name: Bezeichnung
+      - entity: input_text.pm_ex_kunde
+        name: Kunde
+      - entity: input_boolean.pm_ex_intern
+        name: Intern (ohne Aufschlag)
+    - type: heading
+      heading: Druck
+      icon: mdi:printer-3d
+    - type: entities
+      show_header_toggle: false
+      entities:
+      - entity: input_number.pm_ex_gewicht
+        name: Gewicht je Druck
+      - entity: input_number.pm_ex_stuetzen
+        name: Stützen & Brim je Druck
+      - entity: input_number.pm_ex_druckzeit
+        name: Druckzeit je Druck
+      - entity: input_number.pm_ex_anzahl
+        name: Anzahl Drucke
+      - entity: input_number.pm_ex_teile_pro_druck
+        name: Teile je Druck
+    - type: heading
+      heading: Arbeitszeit
+      icon: mdi:account-clock-outline
+    - type: entities
+      show_header_toggle: false
+      entities:
+      - entity: input_number.pm_ex_ruestzeit
+        name: Rüsten
+      - entity: input_number.pm_ex_nacharbeit
+        name: Nacharbeit
+      - entity: input_number.pm_ex_konstruktion
+        name: Konstruktion
+    - type: heading
+      heading: Verkauf
+      icon: mdi:storefront-outline
+    - type: entities
+      show_header_toggle: false
+      entities:
+      - entity: input_select.pm_ex_vertrieb
+        name: Vertriebsweg
+      - entity: input_number.pm_ex_verpackung
+        name: Verpackung & Versand
+  - type: grid
+    cards:
+    - type: heading
+      heading: Ergebnis
+      icon: mdi:calculator
+    - type: markdown
+      content: |
+        {%- macro eur(x) -%}{{ ('%.2f' | format(x)) | replace('.', ',') }} €{%- endmacro -%}
+        {%- set n = states('input_number.pm_ex_anzahl') | int(1) -%}
+        {%- set tpd = [states('input_number.pm_ex_teile_pro_druck') | int(1), 1] | max -%}
+        {%- set stk = n * tpd -%}
+        {%- set g_teil = states('input_number.pm_ex_gewicht') | float(0) * n -%}
+        {%- set g_st = states('input_number.pm_ex_stuetzen') | float(0) * n -%}
+        {%- set g = g_teil + g_st -%}
+        {%- set h = states('input_number.pm_ex_druckzeit') | float(0) * n -%}
+        {%- set pkg = states('input_number.pm_ex_filamentpreis') | float(0) -%}
+        {%- set kwh = states('input_number.pm_ex_energie') | float(0) -%}
+        {%- set sp = states('input_number.pm_ex_strompreis') | float(0) -%}
+        {%- set ms = states('input_number.pm_ex_maschinenstundensatz') | float(0) -%}
+        {%- set lohn = states('input_number.pm_ex_lohnstundensatz') | float(0) -%}
+        {%- set ksatz = states('input_number.pm_ex_konstruktionsstundensatz') | float(0) -%}
+        {%- set rz = states('input_number.pm_ex_ruestzeit') | float(0) -%}
+        {%- set na = states('input_number.pm_ex_nacharbeit') | float(0) -%}
+        {%- set kh = states('input_number.pm_ex_konstruktion') | float(0) -%}
+        {%- set vp = states('input_number.pm_ex_verpackung') | float(0) -%}
+        {%- set ap = states('input_number.pm_ex_ausschuss_puffer') | float(0) -%}
+        {%- set k_mat = g / 1000 * pkg -%}
+        {%- set k_strom = h * kwh * sp -%}
+        {%- set k_masch = h * ms -%}
+        {%- set k_druck = k_mat + k_strom + k_masch -%}
+        {%- set pos = [
+          ('🧵 Material', (g_teil | round(0) | int) ~ ' g' ~ ((' + ' ~ (g_st | round(0) | int) ~ ' g Stützen') if g_st > 0 else '') ~ ' × ' ~ ('%.2f' | format(pkg)) | replace('.', ',') ~ ' €/kg', k_mat),
+          ('⚡ Strom', (h | round(2)) ~ ' h × ' ~ kwh ~ ' kWh/h', k_strom),
+          ('🖨️ Maschine', (h | round(2)) ~ ' h × ' ~ ('%.2f' | format(ms)) | replace('.', ',') ~ ' €/h', k_masch)]
+          + ([('♻️ Ausschuss-Puffer', (ap | int) ~ ' % der Druckkosten', k_druck * ap / 100)] if ap > 0 else [])
+          + [
+          ('🔧 Rüsten', (rz | int) ~ ' min', rz / 60 * lohn),
+          ('✋ Nacharbeit', (na | int) ~ ' min', na / 60 * lohn),
+          ('📐 Konstruktion', kh ~ ' h', kh * ksatz)]
+          + ([('📦 Verpackung & Versand', 'pauschal', vp)] if vp > 0 else []) -%}
+        {%- set sk = pos | map(attribute=2) | sum -%}
+        {%- set intern = is_state('input_boolean.pm_ex_intern','on') -%}
+        {%- set pct = 0 if intern else states('input_number.pm_ex_gewinnaufschlag') | float(0) -%}
+        {%- set netto = sk * (1 + pct / 100) -%}
+        {%- set mp = not intern and is_state('input_select.pm_ex_vertrieb', 'Marktplatz') -%}
+        {%- set gp = states('input_number.pm_ex_marktplatz_gebuehr') | float(0) if mp else 0 -%}
+        {%- set preis = netto / (1 - gp / 100) if gp < 100 else netto -%}
+        {%- set bez = states('input_text.pm_ex_bezeichnung') -%}
+        {%- set kunde = states('input_text.pm_ex_kunde') -%}
+        <ha-alert alert-type="{{ 'info' if intern else 'success' }}" title="{{ ('🏠 Intern' if intern else '👤 ' ~ (kunde if kunde not in ['', 'unknown'] else 'Kunde ?')) ~ ((' – ' ~ bez) if bez not in ['', 'unknown'] else '') }}">
+        <b style="font-size:1.6em">{{ eur(preis) }}</b> {{ 'Selbstkosten' if intern else ('Verkaufspreis Marktplatz' if mp else 'netto') }}{% if stk > 1 %} · <b>{{ eur(preis / stk) }} je Stück</b>{% endif %}{% if n > 1 and tpd > 1 %} · {{ eur(preis / n) }} je Druck{% endif %}<br>
+        {{ n }}× Druck{% if tpd > 1 %} à {{ tpd }} Teile = {{ stk }} Stück{% endif %} · {{ g | round(1) }} g · {{ h | round(2) }} h Druckzeit{% if not intern and pct > 0 %} · Selbstkosten {{ eur(sk) }} + {{ pct | int }} %{% endif %}{% if g > 0 and h > 0 %}<br>
+        <small>Druckkosten {{ eur(k_druck) }} · {{ ('%.3f' | format(k_druck / g)) | replace('.', ',') }} €/g · {{ eur(k_druck / h) }}/h</small>{% endif %}
+        </ha-alert>
+
+        | Kostenart | Grundlage | Betrag | Anteil |
+        |---|---|--:|--:|
+        {%- for p in pos %}
+        | {{ p[0] }} | {{ p[1] }} | {{ eur(p[2]) }} | {{ (p[2] / sk * 100) | round(0) | int if sk > 0 else 0 }} % |
+        {%- endfor %}
+        | **Selbstkosten** | {{ (eur(sk / stk) ~ ' je Stück') if stk > 1 else '' }} | **{{ eur(sk) }}** | |
+        {%- if not intern %}
+        | ➕ Aufschlag | {{ pct | int }} % | {{ eur(netto - sk) }} | |
+        {%- if mp %}
+        | **Erlös netto** | | **{{ eur(netto) }}** | |
+        | 🏪 Marktplatz-Gebühr | {{ gp | int if gp == gp | int else gp }} % vom Verkaufspreis | {{ eur(preis - netto) }} | |
+        | **Verkaufspreis** | {{ (eur(preis / stk) ~ ' je Stück') if stk > 1 else '' }} | **{{ eur(preis) }}** | |
+        {%- else %}
+        | **Angebot netto** | {{ (eur(preis / stk) ~ ' je Stück') if stk > 1 else '' }} | **{{ eur(preis) }}** | |
+        {%- endif %}
+        {%- endif %}
+
+        {%- if g <= 0 %}<ha-alert alert-type="info">Gewicht und Druckzeit eintragen, dann erscheint die Kalkulation.</ha-alert>{%- endif %}
+  - type: grid
+    cards:
+    - type: heading
+      heading: Meine Sätze
+      icon: mdi:cog-outline
+    - type: entities
+      show_header_toggle: false
+      entities:
+      - entity: input_number.pm_ex_filamentpreis
+        name: Filament
+      - entity: input_number.pm_ex_strompreis
+        name: Strompreis
+      - entity: input_number.pm_ex_energie
+        name: Energie je Druckstunde
+      - entity: input_number.pm_ex_maschinenstundensatz
+        name: Maschinenstundensatz
+      - entity: input_number.pm_ex_lohnstundensatz
+        name: Lohn (Rüsten, Nacharbeit)
+      - entity: input_number.pm_ex_konstruktionsstundensatz
+        name: Konstruktion
+      - entity: input_number.pm_ex_ausschuss_puffer
+        name: Ausschuss-Puffer
+      - entity: input_number.pm_ex_gewinnaufschlag
+        name: Gewinnaufschlag
+      - entity: input_number.pm_ex_marktplatz_gebuehr
+        name: Marktplatz-Gebühr
+    - type: heading
+      heading: Zum Vergleich
+      icon: mdi:scale-balance
+    - type: markdown
+      content: |-
+        {%- macro z(x, n=2) -%}{{ ('%.' ~ n ~ 'f') | format(x | float(0)) | replace('.', ',') }}{%- endmacro -%}
+        **Orientierung: So kalkuliert Udo** <small>(nur zum Vergleich, hier lässt sich nichts ändern)</small>
+
+        | Baustein | Wert | Hinweis |
+        |---|--:|---|
+        | Filament (Fallback) | {{ z(states('input_number.pm_filamentpreis')) }} €/kg | gilt, wenn die aktive Spule keinen Preis hat |
+        | Strompreis | {{ z(states('sensor.pm_strompreis'), 4) }} €/kWh | |
+        | Energie je Druckstunde | {{ z(states('input_number.pm_energie_pro_druckstunde'), 3) }} kWh/h | |
+        | Maschinenstundensatz | {{ z(states('input_number.pm_maschinenstundensatz')) }} €/h | |
+        | Lohn (Rüsten, Nacharbeit) | {{ z(states('input_number.pm_lohnstundensatz')) }} €/h | |
+        | Konstruktion | {{ z(states('input_number.pm_konstruktionsstundensatz')) }} €/h | |
+        | Ausschuss-Puffer | {{ z(states('input_number.pm_ausschuss_puffer'), 1) }} % | auf Material, Strom, Maschine |
+        | Gewinnaufschlag | {{ z(states('input_number.pm_gewinnaufschlag'), 1) }} % | |
+        | Marktplatz-Gebühr | {{ z(states('input_number.pm_marktplatz_gebuehr'), 1) }} % | nur bei Vertriebsweg Marktplatz |
+
+        <small>Jeder hat andere Voraussetzungen (Anzahl Drucker, Strom pauschal oder gemessen). Die Werte sind eine Orientierung, keine Vorgabe.</small>

@@ -242,6 +242,15 @@ input_text:
     icon: mdi:barcode
     max: 30
 
+  # Kalkulation für externe Person
+  pm_ex_kunde:
+    name: "PM Extern Kalk Kunde"
+    icon: mdi:account-outline
+    max: 100
+  pm_ex_bezeichnung:
+    name: "PM Extern Kalk Bezeichnung"
+    icon: mdi:tag-outline
+    max: 100
 input_datetime:
   pm_licht_aus_zeit:
     name: "PM Licht 3D-Druck ausschalten um"
@@ -605,6 +614,151 @@ input_number:
     unit_of_measurement: "EUR"
     mode: box
 
+  # Kalkulation für externe Person (getrennt von der eigenen Kalkulation)
+  pm_ex_gewicht:
+    name: "PM Extern Kalk Gewicht"
+    icon: mdi:weight-gram
+    min: 0
+    max: 20000
+    step: 0.1
+    unit_of_measurement: "g"
+    mode: box
+  pm_ex_druckzeit:
+    name: "PM Extern Kalk Druckzeit"
+    icon: mdi:timer-outline
+    min: 0
+    max: 1000
+    step: 0.01
+    unit_of_measurement: "h"
+    mode: box
+  pm_ex_anzahl:
+    name: "PM Extern Kalk Anzahl"
+    icon: mdi:counter
+    min: 1
+    max: 500
+    step: 1
+    unit_of_measurement: "x"
+    mode: box
+  pm_ex_teile_pro_druck:
+    name: "PM Extern Kalk Teile je Druck"
+    icon: mdi:view-grid-plus-outline
+    min: 1
+    max: 500
+    step: 1
+    unit_of_measurement: "Stk"
+    mode: box
+  pm_ex_stuetzen:
+    name: "PM Extern Kalk Stützen & Brim je Druck"
+    icon: mdi:weight-gram
+    min: 0
+    max: 5000
+    step: 0.1
+    unit_of_measurement: "g"
+    mode: box
+  pm_ex_ruestzeit:
+    name: "PM Extern Kalk Rüstzeit"
+    icon: mdi:wrench-clock
+    min: 0
+    max: 1000
+    step: 1
+    unit_of_measurement: "min"
+    mode: box
+  pm_ex_nacharbeit:
+    name: "PM Extern Kalk Nacharbeit"
+    icon: mdi:hand-back-left-outline
+    min: 0
+    max: 1000
+    step: 1
+    unit_of_measurement: "min"
+    mode: box
+  pm_ex_konstruktion:
+    name: "PM Extern Kalk Konstruktion"
+    icon: mdi:ruler-square
+    min: 0
+    max: 1000
+    step: 0.25
+    unit_of_measurement: "h"
+    mode: box
+  pm_ex_verpackung:
+    name: "PM Extern Kalk Verpackung & Versand"
+    icon: mdi:package-variant-closed
+    min: 0
+    max: 1000
+    step: 0.01
+    unit_of_measurement: "EUR"
+    mode: box
+  pm_ex_filamentpreis:
+    name: "PM Extern Filamentpreis"
+    icon: mdi:currency-eur
+    min: 0
+    max: 500
+    step: 0.01
+    unit_of_measurement: "EUR/kg"
+    mode: box
+  pm_ex_strompreis:
+    name: "PM Extern Strompreis"
+    icon: mdi:flash
+    min: 0
+    max: 2
+    step: 0.0001
+    unit_of_measurement: "EUR/kWh"
+    mode: box
+  pm_ex_energie:
+    name: "PM Extern Energie pro Druckstunde"
+    icon: mdi:flash-outline
+    min: 0
+    max: 5
+    step: 0.001
+    unit_of_measurement: "kWh/h"
+    mode: box
+  pm_ex_maschinenstundensatz:
+    name: "PM Extern Maschinenstundensatz"
+    icon: mdi:printer-3d
+    min: 0
+    max: 200
+    step: 0.01
+    unit_of_measurement: "EUR/h"
+    mode: box
+  pm_ex_lohnstundensatz:
+    name: "PM Extern Lohnstundensatz"
+    icon: mdi:account-clock-outline
+    min: 0
+    max: 500
+    step: 0.01
+    unit_of_measurement: "EUR/h"
+    mode: box
+  pm_ex_konstruktionsstundensatz:
+    name: "PM Extern Konstruktionsstundensatz"
+    icon: mdi:ruler-square
+    min: 0
+    max: 500
+    step: 0.01
+    unit_of_measurement: "EUR/h"
+    mode: box
+  pm_ex_ausschuss_puffer:
+    name: "PM Extern Ausschuss-Puffer"
+    icon: mdi:recycle
+    min: 0
+    max: 100
+    step: 0.1
+    unit_of_measurement: "%"
+    mode: box
+  pm_ex_gewinnaufschlag:
+    name: "PM Extern Gewinnaufschlag"
+    icon: mdi:percent-outline
+    min: 0
+    max: 500
+    step: 0.1
+    unit_of_measurement: "%"
+    mode: box
+  pm_ex_marktplatz_gebuehr:
+    name: "PM Extern Marktplatz-Gebühr"
+    icon: mdi:storefront-outline
+    min: 0
+    max: 99
+    step: 0.1
+    unit_of_measurement: "%"
+    mode: box
 input_boolean:
   pm_licht_nachts_aus:
     name: "PM Licht 3D-Druck nachts automatisch ausschalten"
@@ -616,6 +770,9 @@ input_boolean:
     name: "PM WE Neue Sorte / neuen Hersteller anlegen erlauben"
     icon: mdi:shield-check-outline
 
+  pm_ex_intern:
+    name: "PM Extern Kalk Intern"
+    icon: mdi:home-account
 counter:
   pm_anzahl_ok_drucke:
     name: "PM Anzahl OK-Drucke"
@@ -687,6 +844,10 @@ input_select:
 ###############################################################################
 # 3. DATENQUELLEN (Moonraker / Spoolman)
 ###############################################################################
+  pm_ex_vertrieb:
+    name: "PM Extern Kalk Vertrieb"
+    icon: mdi:storefront-outline
+    options: ["Direktverkauf", "Marktplatz"]
 rest:
   # aktive Spule laut Moonraker
   - resource_template: "{{ states('input_text.pm_moonraker_url') }}/server/spoolman/spool_id"
