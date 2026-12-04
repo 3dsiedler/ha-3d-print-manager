@@ -1,9 +1,16 @@
-# 3D Print Manager – Dashboard für externe Person (nur Ansicht, v0.1)
+# 3D Print Manager – Dashboard für externe Person (v0.2)
 #
-# Gedacht für einen Nicht-Admin-Benutzer. Enthält keine Eingabefelder, Knöpfe
-# oder Schalter: K2 Pro, Drucker (laufender Druck, Warteschlange, letzte Drucke)
-# geplante Aufträge mit Kosten und Udos Kalkulationssätze zur Orientierung. Die Karten sind aus dem Haupt-Dashboard
-# (dashboards/3d_print_manager.yaml) übernommen und müssen dort mitgepflegt werden.
+# Gedacht für einen Nicht-Admin-Benutzer. Reiter:
+#   K2 Pro      zweiter Drucker (nur Ansicht)
+#   Drucker     laufender Druck, Warteschlange, letzte Drucke (nur Ansicht)
+#   Aufträge    geplante Aufträge mit Kosten, Bestellliste (nur Ansicht)
+#   Kalkulation eigene Kalkulation mit eigenen Eingabefeldern und Sätzen
+#               (`pm_ex_*`, getrennt von der Kalkulation im Haupt-Dashboard),
+#               dazu die Sätze des Haupt-Benutzers zum Vergleich
+#
+# Die Karten sind aus dem Haupt-Dashboard (dashboards/3d_print_manager.yaml)
+# übernommen und müssen dort mitgepflegt werden. Die Helfer `pm_ex_*` kommen aus
+# packages/3d_print_manager.yaml.
 #
 # HINWEIS: Home Assistant kann Dashboards nicht pro Benutzer sperren. Ein
 # Nicht-Admin kann andere Dashboards und Entitäten trotzdem erreichen; diese
@@ -357,13 +364,162 @@ views:
   path: kalkulation
   icon: mdi:calculator-variant
   type: sections
-  max_columns: 2
+  max_columns: 3
   sections:
   - type: grid
     cards:
     - type: heading
-      heading: Kalkulation (Orientierung)
-      icon: mdi:calculator-variant
+      heading: Auftrag
+      icon: mdi:clipboard-text-outline
+    - type: entities
+      show_header_toggle: false
+      entities:
+      - entity: input_text.pm_ex_bezeichnung
+        name: Bezeichnung
+      - entity: input_text.pm_ex_kunde
+        name: Kunde
+      - entity: input_boolean.pm_ex_intern
+        name: Intern (ohne Aufschlag)
+    - type: heading
+      heading: Druck
+      icon: mdi:printer-3d
+    - type: entities
+      show_header_toggle: false
+      entities:
+      - entity: input_number.pm_ex_gewicht
+        name: Gewicht je Druck
+      - entity: input_number.pm_ex_stuetzen
+        name: Stützen & Brim je Druck
+      - entity: input_number.pm_ex_druckzeit
+        name: Druckzeit je Druck
+      - entity: input_number.pm_ex_anzahl
+        name: Anzahl Drucke
+      - entity: input_number.pm_ex_teile_pro_druck
+        name: Teile je Druck
+    - type: heading
+      heading: Arbeitszeit
+      icon: mdi:account-clock-outline
+    - type: entities
+      show_header_toggle: false
+      entities:
+      - entity: input_number.pm_ex_ruestzeit
+        name: Rüsten
+      - entity: input_number.pm_ex_nacharbeit
+        name: Nacharbeit
+      - entity: input_number.pm_ex_konstruktion
+        name: Konstruktion
+    - type: heading
+      heading: Verkauf
+      icon: mdi:storefront-outline
+    - type: entities
+      show_header_toggle: false
+      entities:
+      - entity: input_select.pm_ex_vertrieb
+        name: Vertriebsweg
+      - entity: input_number.pm_ex_verpackung
+        name: Verpackung & Versand
+  - type: grid
+    cards:
+    - type: heading
+      heading: Ergebnis
+      icon: mdi:calculator
+    - type: markdown
+      content: |
+        {%- macro eur(x) -%}{{ ('%.2f' | format(x)) | replace('.', ',') }} €{%- endmacro -%}
+        {%- set n = states('input_number.pm_ex_anzahl') | int(1) -%}
+        {%- set tpd = [states('input_number.pm_ex_teile_pro_druck') | int(1), 1] | max -%}
+        {%- set stk = n * tpd -%}
+        {%- set g_teil = states('input_number.pm_ex_gewicht') | float(0) * n -%}
+        {%- set g_st = states('input_number.pm_ex_stuetzen') | float(0) * n -%}
+        {%- set g = g_teil + g_st -%}
+        {%- set h = states('input_number.pm_ex_druckzeit') | float(0) * n -%}
+        {%- set pkg = states('input_number.pm_ex_filamentpreis') | float(0) -%}
+        {%- set kwh = states('input_number.pm_ex_energie') | float(0) -%}
+        {%- set sp = states('input_number.pm_ex_strompreis') | float(0) -%}
+        {%- set ms = states('input_number.pm_ex_maschinenstundensatz') | float(0) -%}
+        {%- set lohn = states('input_number.pm_ex_lohnstundensatz') | float(0) -%}
+        {%- set ksatz = states('input_number.pm_ex_konstruktionsstundensatz') | float(0) -%}
+        {%- set rz = states('input_number.pm_ex_ruestzeit') | float(0) -%}
+        {%- set na = states('input_number.pm_ex_nacharbeit') | float(0) -%}
+        {%- set kh = states('input_number.pm_ex_konstruktion') | float(0) -%}
+        {%- set vp = states('input_number.pm_ex_verpackung') | float(0) -%}
+        {%- set ap = states('input_number.pm_ex_ausschuss_puffer') | float(0) -%}
+        {%- set k_mat = g / 1000 * pkg -%}
+        {%- set k_strom = h * kwh * sp -%}
+        {%- set k_masch = h * ms -%}
+        {%- set k_druck = k_mat + k_strom + k_masch -%}
+        {%- set pos = [
+          ('🧵 Material', (g_teil | round(0) | int) ~ ' g' ~ ((' + ' ~ (g_st | round(0) | int) ~ ' g Stützen') if g_st > 0 else '') ~ ' × ' ~ ('%.2f' | format(pkg)) | replace('.', ',') ~ ' €/kg', k_mat),
+          ('⚡ Strom', (h | round(2)) ~ ' h × ' ~ kwh ~ ' kWh/h', k_strom),
+          ('🖨️ Maschine', (h | round(2)) ~ ' h × ' ~ ('%.2f' | format(ms)) | replace('.', ',') ~ ' €/h', k_masch)]
+          + ([('♻️ Ausschuss-Puffer', (ap | int) ~ ' % der Druckkosten', k_druck * ap / 100)] if ap > 0 else [])
+          + [
+          ('🔧 Rüsten', (rz | int) ~ ' min', rz / 60 * lohn),
+          ('✋ Nacharbeit', (na | int) ~ ' min', na / 60 * lohn),
+          ('📐 Konstruktion', kh ~ ' h', kh * ksatz)]
+          + ([('📦 Verpackung & Versand', 'pauschal', vp)] if vp > 0 else []) -%}
+        {%- set sk = pos | map(attribute=2) | sum -%}
+        {%- set intern = is_state('input_boolean.pm_ex_intern','on') -%}
+        {%- set pct = 0 if intern else states('input_number.pm_ex_gewinnaufschlag') | float(0) -%}
+        {%- set netto = sk * (1 + pct / 100) -%}
+        {%- set mp = not intern and is_state('input_select.pm_ex_vertrieb', 'Marktplatz') -%}
+        {%- set gp = states('input_number.pm_ex_marktplatz_gebuehr') | float(0) if mp else 0 -%}
+        {%- set preis = netto / (1 - gp / 100) if gp < 100 else netto -%}
+        {%- set bez = states('input_text.pm_ex_bezeichnung') -%}
+        {%- set kunde = states('input_text.pm_ex_kunde') -%}
+        <ha-alert alert-type="{{ 'info' if intern else 'success' }}" title="{{ ('🏠 Intern' if intern else '👤 ' ~ (kunde if kunde not in ['', 'unknown'] else 'Kunde ?')) ~ ((' – ' ~ bez) if bez not in ['', 'unknown'] else '') }}">
+        <b style="font-size:1.6em">{{ eur(preis) }}</b> {{ 'Selbstkosten' if intern else ('Verkaufspreis Marktplatz' if mp else 'netto') }}{% if stk > 1 %} · <b>{{ eur(preis / stk) }} je Stück</b>{% endif %}{% if n > 1 and tpd > 1 %} · {{ eur(preis / n) }} je Druck{% endif %}<br>
+        {{ n }}× Druck{% if tpd > 1 %} à {{ tpd }} Teile = {{ stk }} Stück{% endif %} · {{ g | round(1) }} g · {{ h | round(2) }} h Druckzeit{% if not intern and pct > 0 %} · Selbstkosten {{ eur(sk) }} + {{ pct | int }} %{% endif %}{% if g > 0 and h > 0 %}<br>
+        <small>Druckkosten {{ eur(k_druck) }} · {{ ('%.3f' | format(k_druck / g)) | replace('.', ',') }} €/g · {{ eur(k_druck / h) }}/h</small>{% endif %}
+        </ha-alert>
+
+        | Kostenart | Grundlage | Betrag | Anteil |
+        |---|---|--:|--:|
+        {%- for p in pos %}
+        | {{ p[0] }} | {{ p[1] }} | {{ eur(p[2]) }} | {{ (p[2] / sk * 100) | round(0) | int if sk > 0 else 0 }} % |
+        {%- endfor %}
+        | **Selbstkosten** | {{ (eur(sk / stk) ~ ' je Stück') if stk > 1 else '' }} | **{{ eur(sk) }}** | |
+        {%- if not intern %}
+        | ➕ Aufschlag | {{ pct | int }} % | {{ eur(netto - sk) }} | |
+        {%- if mp %}
+        | **Erlös netto** | | **{{ eur(netto) }}** | |
+        | 🏪 Marktplatz-Gebühr | {{ gp | int if gp == gp | int else gp }} % vom Verkaufspreis | {{ eur(preis - netto) }} | |
+        | **Verkaufspreis** | {{ (eur(preis / stk) ~ ' je Stück') if stk > 1 else '' }} | **{{ eur(preis) }}** | |
+        {%- else %}
+        | **Angebot netto** | {{ (eur(preis / stk) ~ ' je Stück') if stk > 1 else '' }} | **{{ eur(preis) }}** | |
+        {%- endif %}
+        {%- endif %}
+
+        {%- if g <= 0 %}<ha-alert alert-type="info">Gewicht und Druckzeit eintragen, dann erscheint die Kalkulation.</ha-alert>{%- endif %}
+  - type: grid
+    cards:
+    - type: heading
+      heading: Meine Sätze
+      icon: mdi:cog-outline
+    - type: entities
+      show_header_toggle: false
+      entities:
+      - entity: input_number.pm_ex_filamentpreis
+        name: Filament
+      - entity: input_number.pm_ex_strompreis
+        name: Strompreis
+      - entity: input_number.pm_ex_energie
+        name: Energie je Druckstunde
+      - entity: input_number.pm_ex_maschinenstundensatz
+        name: Maschinenstundensatz
+      - entity: input_number.pm_ex_lohnstundensatz
+        name: Lohn (Rüsten, Nacharbeit)
+      - entity: input_number.pm_ex_konstruktionsstundensatz
+        name: Konstruktion
+      - entity: input_number.pm_ex_ausschuss_puffer
+        name: Ausschuss-Puffer
+      - entity: input_number.pm_ex_gewinnaufschlag
+        name: Gewinnaufschlag
+      - entity: input_number.pm_ex_marktplatz_gebuehr
+        name: Marktplatz-Gebühr
+    - type: heading
+      heading: Zum Vergleich
+      icon: mdi:scale-balance
     - type: markdown
       content: |-
         {%- macro z(x, n=2) -%}{{ ('%.' ~ n ~ 'f') | format(x | float(0)) | replace('.', ',') }}{%- endmacro -%}
