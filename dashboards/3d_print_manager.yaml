@@ -378,6 +378,148 @@ views:
               </table>
 
   # ===========================================================================
+  # K2 Pro (Sebastian) – nur lesend, über den Tunnel zu Sebastian.
+  # ANPASSEN: Präfix "ext_sebastian_k2pro_ada1_" (Creality-WebSocket-Integration)
+  # und den Tunnel-Sensor binary_sensor.tunnel_sebastian_rosa. Die Steuer-
+  # Entitäten (Pause/Stop/Temperaturen/Lüfter/Licht) sind bewusst nicht drin.
+  - title: K2 Pro
+    path: k2-pro
+    icon: mdi:printer-3d
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: K2 Pro (Sebastian)
+            icon: mdi:printer-3d
+            badges:
+              - type: entity
+                entity: binary_sensor.tunnel_sebastian_rosa
+                show_state: true
+                show_icon: true
+          - type: markdown
+            visibility:
+              - condition: state
+                entity: binary_sensor.tunnel_sebastian_rosa
+                state_not: "on"
+            content: >-
+              ### ⚠️ Tunnel aus
+
+              Der Tunnel zu Sebastian steht gerade nicht. Der K2 Pro ist nicht
+              erreichbar, deshalb werden hier keine aktuellen Werte angezeigt.
+          - type: markdown
+            visibility:
+              - condition: state
+                entity: binary_sensor.tunnel_sebastian_rosa
+                state: "on"
+            content: |-
+              {%- set p = 'sensor.ext_sebastian_k2pro_ada1_' -%}
+              {%- set st = states(p ~ 'print_status') -%}
+              {%- set namen = {'printing':'🖨️ druckt','completed':'✅ fertig','paused':'⏸️ pausiert','stopped':'⏹️ abgebrochen','error':'⚠️ Fehler','idle':'💤 bereit','processing':'⚙️ bereitet vor','self-testing':'🔧 Selbsttest','off':'⭘ aus','unavailable':'⭘ nicht erreichbar','unknown':'❔ unbekannt'} -%}
+              {%- set datei = (state_attr(p ~ 'print_status','file') or '').split('/')[-1] | replace('.gcode','') -%}
+              {%- set links = states(p ~ 'print_time_left') | int(0) -%}
+              {%- set lauf = states(p ~ 'print_job_time') | int(0) -%}
+              {%- set fehler = state_attr(p ~ 'print_status','err') or {} -%}
+              ### {{ namen.get(st, st) }}
+
+              {% if datei %}**Datei:** {{ datei }}{% else %}*keine Datei*{% endif %}
+
+              | | |
+              |---|---|
+              | Fortschritt | **{{ states(p ~ 'print_progress') | int(0) }} %** |
+              | Laufzeit | {{ lauf // 3600 }} h {{ '%02d' | format((lauf % 3600) // 60) }} min |
+              | Restzeit | {% if st == 'printing' or st == 'paused' %}{{ links // 3600 }} h {{ '%02d' | format((links % 3600) // 60) }} min · fertig ca. {{ (now() + timedelta(seconds=links)).strftime('%H:%M') }}{% else %}–{% endif %} |
+              | Layer | {% if states(p ~ 'total_layers') | int(0) > 0 %}{{ states(p ~ 'working_layer') }} / {{ states(p ~ 'total_layers') }}{% else %}–{% endif %} |
+              | Material | {{ (states(p ~ 'used_material_length') | float(0) / 100) | round(1) | string | replace('.', ',') }} m verbraucht · erwartet {{ states(p ~ 'expected_material_weight') | float(0) | round(0) | int }} g |
+              | Speed / Flow | {{ states(p ~ 'print_speed') }} % / {{ states(p ~ 'flow_rate') }} % |
+              {%- if fehler.get('errcode', 0) | int(0) != 0 %}
+
+              ⚠️ **Fehler {{ fehler.errcode }}:** {{ fehler.value }}
+              {%- endif %}
+          - type: tile
+            entity: sensor.ext_sebastian_k2pro_ada1_nozzle_temperature
+            name: Düse
+            icon: mdi:printer-3d-nozzle-heat
+            grid_options:
+              columns: 4
+            visibility:
+              - condition: state
+                entity: binary_sensor.tunnel_sebastian_rosa
+                state: "on"
+          - type: tile
+            entity: sensor.ext_sebastian_k2pro_ada1_bed_temperature
+            name: Bett
+            icon: mdi:radiator
+            grid_options:
+              columns: 4
+            visibility:
+              - condition: state
+                entity: binary_sensor.tunnel_sebastian_rosa
+                state: "on"
+          - type: tile
+            entity: sensor.ext_sebastian_k2pro_ada1_chamber_temperature
+            name: Kammer
+            icon: mdi:thermometer
+            grid_options:
+              columns: 4
+            visibility:
+              - condition: state
+                entity: binary_sensor.tunnel_sebastian_rosa
+                state: "on"
+      - type: grid
+        visibility:
+          - condition: state
+            entity: binary_sensor.tunnel_sebastian_rosa
+            state: "on"
+        cards:
+          - type: heading
+            heading: Bild
+            icon: mdi:camera
+          - type: picture-entity
+            entity: image.ext_sebastian_k2pro_ada1_current_print_preview
+            name: Druckvorschau
+            fit_mode: contain
+            show_name: true
+            show_state: false
+          - type: picture-entity
+            entity: camera.ext_sebastian_k2pro_ada1_printer_camera
+            name: Live-Kamera
+            camera_view: live
+            fit_mode: cover
+            show_name: true
+            show_state: false
+      - type: grid
+        visibility:
+          - condition: state
+            entity: binary_sensor.tunnel_sebastian_rosa
+            state: "on"
+        cards:
+          - type: heading
+            heading: Filament (CFS)
+            icon: mdi:printer-3d-nozzle-outline
+          - type: markdown
+            content: |-
+              {%- set p = 'sensor.ext_sebastian_k2pro_ada1_' -%}
+              {%- set aktiv = states(p ~ 'active_filament_slot') -%}
+              {% if aktiv not in ['unknown','unavailable',''] %}**Aktiver Slot:** {{ aktiv }}
+
+              {% endif %}Box 1: {{ states(p ~ 'cfs_box_1_temperature') | float(0) | round(0) | int }} °C · {{ states(p ~ 'cfs_box_1_humidity') | float(0) | round(0) | int }} % Luftfeuchte
+
+              | Slot | Material | Farbe |
+              |---|---|---|
+              {%- for i in range(1, 5) %}
+              {%- set m = states(p ~ 'cfs_box_1_slot_' ~ i ~ '_filament') -%}
+              {%- set c = states(p ~ 'cfs_box_1_slot_' ~ i ~ '_color') %}
+              | {{ i }} | {{ m if m not in ['unknown','unavailable',''] else '— leer —' }} | {% if c.startswith('#') %}<font color="{{ c }}">⬤</font> {{ c }}{% endif %} |
+              {%- endfor %}
+              {%- set m = states(p ~ 'cfs_external_filament') -%}
+              {%- set c = states(p ~ 'cfs_external_color') %}
+              | extern | {{ m if m not in ['unknown','unavailable',''] else '— leer —' }} | {% if c.startswith('#') %}<font color="{{ c }}">⬤</font> {{ c }}{% endif %} |
+
+              <small>Die Restmenge der CFS ist nicht zuverlässig (zeigt immer 100 %) und wird deshalb nicht angezeigt.</small>
+
+  # ===========================================================================
   - title: Aufträge
     path: auftraege
     icon: mdi:clipboard-text-outline
